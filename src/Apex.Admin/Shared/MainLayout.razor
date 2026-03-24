@@ -1,0 +1,60 @@
+@inherits LayoutComponentBase
+
+<MudLayout>
+    <MudAppBar Elevation="1" Dense="true">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu"
+                       Color="Color.Inherit"
+                       Edge="Edge.Start"
+                       OnClick="ToggleDrawer" />
+        <MudText Typo="Typo.h6" Class="ml-3">Apex Admin Cockpit</MudText>
+        <MudSpacer />
+        <MudChip T="string" Color="Color.Success" Size="Size.Small"
+                 Icon="@Icons.Material.Filled.Circle">Live</MudChip>
+    </MudAppBar>
+
+    <MudDrawer @bind-Open="_drawerOpen"
+               ClipMode="DrawerClipMode.Always"
+               Elevation="2"
+               Variant="DrawerVariant.Mini">
+        <MudNavMenu>
+            <MudNavLink Href="/"
+                        Match="NavLinkMatch.All"
+                        Icon="@Icons.Material.Filled.Dashboard">
+                Dashboard
+            </MudNavLink>
+            <MudNavLink Href="/risk"
+                        Icon="@Icons.Material.Filled.Shield">
+                Risk
+            </MudNavLink>
+            <MudNavLink Href="/strategy"
+                        Icon="@Icons.Material.Filled.Psychology">
+                Strategy
+            </MudNavLink>
+            <MudNavLink Href="/simulator"
+                        Icon="@Icons.Material.Filled.Science">
+                Simulator
+            </MudNavLink>
+            <MudNavLink Href="/data"
+                        Icon="@Icons.Material.Filled.Storage">
+                Market Data
+            </MudNavLink>
+            <MudNavLink Href="/fix"
+                        Icon="@Icons.Material.Filled.Cable">
+                FIX Session
+            </MudNavLink>
+        </MudNavMenu>
+    </MudDrawer>
+
+    <MudMainContent Class="pa-4">
+        @Body
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    private bool _drawerOpen = true;
+
+    private void ToggleDrawer()
+    {
+        _drawerOpen = !_drawerOpen;
+    }
+}

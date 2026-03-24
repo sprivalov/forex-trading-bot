@@ -1,0 +1,30 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "version": "0.1.0",
+    "name": "structural-fitness-checker",
+    "description": "Automated structural fitness function checks for Apex codebase.",
+    "policy": {
+      "host_execution": "allowed",
+      "allowed_execution_contexts": ["host", "docker-compose"]
+    },
+    "server": {
+      "id": "structural-fitness",
+      "transport": "stdio",
+      "command": "bash",
+      "args": ["harnesses/structural-fitness/check.sh"]
+    },
+    "tools": [
+      {
+        "name": "run_fitness_checks",
+        "description": "Run all structural fitness checks and report violations.",
+        "safe_command": "bash harnesses/structural-fitness/check.sh",
+        "working_directory": ".",
+        "timeout_ms": 60000
+      }
+    ],
+    "agent_usage_notes": [
+      "Run after every /code task before marking Done.",
+      "Run during /review and include output in findings.",
+      "Run during /cleanup to identify structural debt."
+    ]
+  }

@@ -1,0 +1,37 @@
+---
+description: Caching and Redis patterns for performance and coordination
+alwaysApply: false
+---
+
+# Caching (Redis and Memcached)
+
+## Core Rule
+- Cache only data that is expensive to compute or fetch and safe to serve as potentially stale.
+- Every cache key must have ownership, TTL policy, and invalidation strategy.
+- Production Redis access MUST use a managed client library (e.g.,`StackExchange.Redis` for .NET) that provides connection pooling, automatic reconnection, and pipeline multiplexing.
+- Raw TCP/RESP protocol implementations are prohibited in application code for production persistence paths.
+
+## Cache-Aside Pattern
+- Read flow: check cache -> on miss fetch source -> populate cache -> return result.
+- Write flow: update source of truth first -> invalidate or update affected cache keys.
+- Avoid dual writes that can diverge without reconciliation logic.
+
+## Invalidation and Freshness
+- Prefer explicit key invalidation on writes to related entities.
+- Define TTL by data volatility and acceptable staleness window.
+- Use versioned key namespaces to support safe broad invalidation.
+
+## Redis for Coordination
+- Use Redis distributed locks only for short, bounded critical sections.
+- Implement lock expiration and ownership tokens to avoid deadlocks and lock stealing.
+- Use Redis atomic operations or Lua scripts when multi-key atomicity is required.
+
+## Rate Limiting
+- Implement token bucket or sliding window counters with TTL-backed keys.
+- Keep limiter keys scoped by tenant/user/API route as needed.
+- Return deterministic responses when limits are exceeded.
+
+## Prohibited Patterns
+- No cache as source of truth for authoritative writes.
+- No infinite TTL keys without explicit business approval.
+- No distributed lock usage without timeout and failure handling.

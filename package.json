@@ -1,0 +1,19 @@
+{
+  "name": "forex-trading-bot",
+  "version": "1.0.0",
+  "description": "Apex Sentinel trading platform workspace",
+  "scripts": {
+    "test:e2e": "playwright test",
+    "test:e2e:headed": "playwright test --headed"
+  },
+  "keywords": [
+    "playwright",
+    "e2e"
+  ],
+  "author": "Itexus",
+  "license": "UNLICENSED",
+  "type": "commonjs",
+  "devDependencies": {
+    "@playwright/test": "^1.58.2"
+  }
+}

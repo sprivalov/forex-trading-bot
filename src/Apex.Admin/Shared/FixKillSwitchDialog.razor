@@ -1,0 +1,43 @@
+@using Apex.Admin.Hubs
+@using MudBlazor
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Confirm Kill Switch Activation</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudStack Spacing="2">
+            <MudAlert Severity="Severity.Warning" Dense="true">
+                This action will lock trading immediately.
+            </MudAlert>
+            <MudTextField @bind-Value="_reason" Label="Reason" Required="true" data-testid="fix-kill-switch-reason" />
+            <MudTextField @bind-Value="_correlationId" Label="Correlation ID" Required="true" data-testid="fix-kill-switch-correlation-id" />
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Variant="Variant.Text">Cancel</MudButton>
+        <MudButton OnClick="Confirm" Color="Color.Error" Variant="Variant.Filled" data-testid="fix-kill-switch-confirm">
+            Activate
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    public IMudDialogInstance MudDialog { get; set; } = default!;
+
+    private string _reason = "emergency_lock";
+    private string _correlationId = Guid.NewGuid().ToString("N");
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private void Confirm()
+    {
+        if (string.IsNullOrWhiteSpace(_reason) || string.IsNullOrWhiteSpace(_correlationId))
+        {
+            return;
+        }
+
+        MudDialog.Close(DialogResult.Ok(new FixKillSwitchRequest(_reason.Trim(), _correlationId.Trim())));
+    }
+}

@@ -1,0 +1,38 @@
+---
+description: Control-plane safety and execution boundary rules for agents
+alwaysApply: false
+---
+
+# Control Plane
+
+## Core Rule
+- Enforce strict execution boundaries for agent actions in code, terminal, and infrastructure workflows.
+- Prioritize reversible, auditable changes and explicit user consent for high-risk operations.
+
+## Destructive Command Guardrail
+- The agent MUST NOT execute destructive terminal commands (like `rm -rf`, `drop table`) without explicitly stopping and asking the user for confirmation.
+- Treat data-destructive, history-rewriting, and irreversible operations as high-risk actions requiring explicit approval.
+- If there is ambiguity about risk, default to stopping and requesting confirmation.
+
+## Mandatory Pre-Action Audit Entry
+- Before any major refactor or package installation, the agent must append an entry to `memory-bank/audit-log.md`.
+- The audit entry must include:
+  - Why: reason for the action and problem being solved.
+  - Expected Outcome: concrete expected result after execution.
+- Do not begin the refactor or installation until the audit entry is written.
+
+## Major Action Definition
+- Major refactor includes changes that alter architecture, module boundaries, public interfaces, or touch many files.
+- Package installation includes adding, upgrading, downgrading, or removing runtime or development dependencies.
+
+## Execution Workflow
+1. Classify requested action as normal or high-risk.
+2. For high-risk commands, stop and request explicit user confirmation.
+3. For major refactor/package install, write audit entry first.
+4. Execute minimally scoped steps with observable checkpoints.
+5. Record outcome updates in audit log when action completes.
+
+## Prohibited Patterns
+- No silent execution of destructive commands.
+- No package installation without pre-action audit logging.
+- No major refactor without documenting why and expected outcome first.

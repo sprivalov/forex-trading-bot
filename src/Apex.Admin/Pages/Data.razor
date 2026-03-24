@@ -1,0 +1,454 @@
+@page "/data"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using System.Text.RegularExpressions
+@using Apex.Admin.Security
+@using Apex.Admin.Services
+@using Apex.Admin.Testing
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.SignalR.Client
+@using Microsoft.JSInterop
+@inject IHubAccessTokenService HubAccessTokenService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject HubUriResolver HubUriResolver
+@inject IJSRuntime JS
+@inject ILogger<Data> Logger
+@implements IAsyncDisposable
+
+<MudText Typo="Typo.h5" HtmlTag="h5" data-testid="data-page-heading">Market Data Ingestion & Dataset Assembly</MudText>
+
+<MudGrid Class="mt-4">
+    <MudItem xs="12" md="7">
+        <MudCard data-testid="data-ingestion-card">
+            <MudCardHeader title="Ingestion Control Panel" />
+            <MudCardContent>
+                @if (!string.IsNullOrWhiteSpace(_ingestionError))
+                {
+                    <MudAlert Severity="Severity.Error" Dense="true">@_ingestionError</MudAlert>
+                }
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mb-2">
+                    <MudText Typo="Typo.body2">Persistence Mode</MudText>
+                    <MudChip T="string" Color="Color.Info" Size="Size.Small" data-testid="persistence-mode-badge">@_persistenceMode</MudChip>
+                </MudStack>
+                <MudForm @ref="_ingestionForm">
+                    <MudGrid>
+                        <MudItem xs="12" md="4">
+                            <MudTextField T="string" Label="Symbol" @bind-Value="_ingestSymbol" Immediate="true" Required="true" Validation="@(new Func<string, string?>(ValidateSymbol))" data-testid="ingest-symbol" />
+                        </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudDatePicker Label="Start UTC" Date="@_ingestStartDate" DateChanged="OnIngestStartChanged" Required="true" Editable="true" />
+                        </MudItem>
+                        <MudItem xs="12" md="4">
+                            <MudDatePicker Label="End UTC" Date="@_ingestEndDate" DateChanged="OnIngestEndChanged" Required="true" Editable="true" />
+                        </MudItem>
+                    </MudGrid>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_ingestSubmitting" OnClick="RunIngestionAsync" Class="mt-3" data-testid="btn-start-ingestion">
+                        Start Ingestion
+                    </MudButton>
+                </MudForm>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+
+    <MudItem xs="12" md="5">
+        <MudCard data-testid="data-ingestion-result-card">
+            <MudCardHeader title="Ingestion Result" />
+            <MudCardContent>
+                <MudText Typo="Typo.body2">Tick Count: <b data-testid="ingest-tick-count">@(_lastIngestResult?.TickCount.ToString() ?? "—")</b></MudText>
+                <MudText Typo="Typo.body2">Checkpoint UTC: <b data-testid="ingest-watermark">@FormatUtc(_lastIngestResult?.TickWatermarkUtc)</b></MudText>
+                <MudText Typo="Typo.body2">Retry Attempts: <b data-testid="ingest-retries">@(_lastIngestResult?.DownloadAttempts.ToString() ?? "—")</b></MudText>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+<MudCard Class="mt-4" data-testid="data-checkpoints-card">
+    <MudCardHeader title="Checkpoint Status" />
+    <MudCardContent>
+        <MudDataGrid T="MarketDataCheckpointRow" Items="_checkpoints" Dense="true" Hover="true">
+            <Columns>
+                <PropertyColumn Property="x => x.Symbol" Title="Symbol" />
+                <PropertyColumn Property="x => x.Source" Title="Source" />
+                <PropertyColumn Property="x => x.Timeframe" Title="Timeframe" />
+                <PropertyColumn Property="x => x.WatermarkUtc" Title="Watermark UTC" Format="yyyy-MM-dd HH:mm:ss 'UTC'" />
+            </Columns>
+        </MudDataGrid>
+    </MudCardContent>
+</MudCard>
+
+<MudGrid Class="mt-4">
+    <MudItem xs="12" md="6">
+        <MudCard data-testid="data-dataset-form-card">
+            <MudCardHeader title="Dataset Builder" />
+            <MudCardContent>
+                @if (!string.IsNullOrWhiteSpace(_datasetError))
+                {
+                    <MudAlert Severity="Severity.Error" Dense="true">@_datasetError</MudAlert>
+                }
+                <MudForm @ref="_datasetForm">
+                    <MudGrid>
+                        <MudItem xs="12" md="6">
+                            <MudTextField T="string" Label="Symbol" @bind-Value="_datasetSymbol" Immediate="true" Required="true" Validation="@(new Func<string, string?>(ValidateSymbol))" data-testid="dataset-symbol" />
+                        </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudNumericField T="decimal" Label="Validation Threshold" @bind-Value="_validationThreshold" Min="0" Required="true" data-testid="dataset-threshold" />
+                        </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudDatePicker Label="IS Start" Date="@_isStartDate" DateChanged="x => _isStartDate = x" Required="true" Editable="true" />
+                        </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudDatePicker Label="IS End" Date="@_isEndDate" DateChanged="x => _isEndDate = x" Required="true" Editable="true" />
+                        </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudDatePicker Label="OOS Start" Date="@_oosStartDate" DateChanged="x => _oosStartDate = x" Required="true" Editable="true" />
+                        </MudItem>
+                        <MudItem xs="12" md="6">
+                            <MudDatePicker Label="OOS End" Date="@_oosEndDate" DateChanged="x => _oosEndDate = x" Required="true" Editable="true" />
+                        </MudItem>
+                        <MudItem xs="12">
+                            <MudTextField T="string" Label="Adjustment Policy Version" @bind-Value="_adjustmentPolicyVersion" Required="true" data-testid="dataset-policy-version" />
+                        </MudItem>
+                    </MudGrid>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_datasetSubmitting" OnClick="BuildDatasetAsync" Class="mt-3" data-testid="btn-build-dataset">
+                        Build Dataset
+                    </MudButton>
+                </MudForm>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+
+    <MudItem xs="12" md="6">
+        <MudCard data-testid="data-dataset-result-card">
+            <MudCardHeader title="Dataset Result" />
+            <MudCardContent>
+                <MudStack Spacing="1">
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                        <MudText Typo="Typo.body2">Dataset Hash:</MudText>
+                        <MudText Typo="Typo.body2" data-testid="dataset-hash">@(_datasetResult?.DatasetHash ?? "—")</MudText>
+                        <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Disabled="@string.IsNullOrWhiteSpace(_datasetResult?.DatasetHash)" OnClick="CopyHashAsync" data-testid="btn-copy-hash" />
+                    </MudStack>
+                    <MudText Typo="Typo.body2">Source Provenance: <b data-testid="dataset-provenance">@(_datasetResult?.SourceProvenance ?? "—")</b></MudText>
+                    <MudStack Row="true" Spacing="1">
+                        <MudText Typo="Typo.body2">Secondary Validation:</MudText>
+                        <MudChip T="string" Color="@((_datasetResult?.ValidationPassed ?? false) ? Color.Success : Color.Warning)" Size="Size.Small" data-testid="dataset-validation-chip">
+                            @((_datasetResult?.ValidationPassed ?? false) ? "Passed" : "Failed")
+                        </MudChip>
+                    </MudStack>
+                    <MudText Typo="Typo.body2">Anomaly Count: <b data-testid="dataset-anomaly-count">@(_datasetResult?.AnomalyCount.ToString() ?? "0")</b></MudText>
+                </MudStack>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+<MudCard Class="mt-4" data-testid="data-anomalies-card">
+    <MudCardHeader title="Anomaly Log" />
+    <MudCardContent>
+        @if (_anomalies.Count == 0)
+        {
+            <MudChip T="string" Color="Color.Success" data-testid="anomaly-empty">No anomalies detected</MudChip>
+        }
+        else
+        {
+            <MudDataGrid T="MarketDataAnomalyRow" Items="_anomalies" Dense="true" Hover="true">
+                <Columns>
+                    <PropertyColumn Property="x => x.TimestampUtc" Title="Timestamp" Format="yyyy-MM-dd HH:mm:ss 'UTC'" />
+                    <PropertyColumn Property="x => x.Symbol" Title="Symbol" />
+                    <PropertyColumn Property="x => x.AnomalyType" Title="Anomaly Type" />
+                    <PropertyColumn Property="x => x.PrimaryClose" Title="Primary Close" />
+                    <PropertyColumn Property="x => x.SecondaryClose" Title="Secondary Close" />
+                    <PropertyColumn Property="x => x.DivergencePercent" Title="Divergence %" />
+                </Columns>
+            </MudDataGrid>
+        }
+    </MudCardContent>
+</MudCard>
+
+<MudCard Class="mt-4" data-testid="data-preview-card">
+    <MudCardHeader title="Last 20 Daily Bars" />
+    <MudCardContent>
+        <MudSimpleTable Dense="true">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Open</th>
+                    <th>High</th>
+                    <th>Low</th>
+                    <th>Close</th>
+                    <th>Volume</th>
+                    <th>Source</th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var row in _latestBars)
+            {
+                <tr>
+                    <td>@row.DateUtc.ToString("yyyy-MM-dd")</td>
+                    <td>@row.Open</td>
+                    <td>@row.High</td>
+                    <td>@row.Low</td>
+                    <td>@row.Close</td>
+                    <td>@row.Volume</td>
+                    <td>@row.Source</td>
+                </tr>
+            }
+            </tbody>
+        </MudSimpleTable>
+    </MudCardContent>
+</MudCard>
+
+@code {
+    private static readonly Regex SymbolRegex = new("^[A-Za-z0-9]{3,12}$", RegexOptions.Compiled);
+
+    private HubConnection? _hubConnection;
+    private MudForm? _ingestionForm;
+    private MudForm? _datasetForm;
+
+    private string _ingestSymbol = "EURUSD";
+    private DateTime? _ingestStartDate = DateTime.UtcNow.Date.AddDays(-2);
+    private DateTime? _ingestEndDate = DateTime.UtcNow.Date;
+    private bool _ingestSubmitting;
+    private string _ingestionError = string.Empty;
+    private MarketDataDukascopyIngestResponse? _lastIngestResult;
+
+    private string _datasetSymbol = "EURUSD";
+    private DateTime? _isStartDate = DateTime.UtcNow.Date.AddDays(-10);
+    private DateTime? _isEndDate = DateTime.UtcNow.Date.AddDays(-5);
+    private DateTime? _oosStartDate = DateTime.UtcNow.Date.AddDays(-4);
+    private DateTime? _oosEndDate = DateTime.UtcNow.Date;
+    private decimal _validationThreshold = 0.001m;
+    private string _adjustmentPolicyVersion = "v1";
+    private bool _datasetSubmitting;
+    private string _datasetError = string.Empty;
+    private MarketDataDatasetBuildResponse? _datasetResult;
+
+    private string _persistenceMode = "Unknown";
+    private List<MarketDataCheckpointRow> _checkpoints = [];
+    private List<MarketDataAnomalyRow> _anomalies = [];
+    private List<MarketDataDailyBarRow> _latestBars = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        _hubConnection = new HubConnectionBuilder()
+            .WithUrl(HubUriResolver.Resolve("/hubs/live-price"), options =>
+            {
+                options.AccessTokenProvider = () => Task.FromResult<string?>(
+                    HubAccessTokenService.IssueToken(TimeSpan.FromMinutes(5)));
+            })
+            .WithAutomaticReconnect()
+            .Build();
+
+        try
+        {
+            await _hubConnection.StartAsync();
+            await RefreshPersistenceModeAsync();
+            await RefreshCheckpointTableAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Market data page initialization failed.");
+            _ingestionError = "Market data services are temporarily unavailable.";
+        }
+    }
+
+    private Task OnIngestStartChanged(DateTime? value)
+    {
+        _ingestStartDate = value;
+        return Task.CompletedTask;
+    }
+
+    private Task OnIngestEndChanged(DateTime? value)
+    {
+        _ingestEndDate = value;
+        return Task.CompletedTask;
+    }
+
+    private async Task RunIngestionAsync()
+    {
+        _ingestionError = string.Empty;
+        if (_ingestionForm is null || _hubConnection is null)
+        {
+            _ingestionError = "Ingestion form is not ready.";
+            return;
+        }
+
+        await _ingestionForm.ValidateAsync();
+        string? ingestError = null;
+        if (!_ingestionForm.IsValid || !TryValidateIngestionDateRange(out ingestError))
+        {
+            _ingestionError = ingestError ?? "Validation failed.";
+            return;
+        }
+
+        _ingestSubmitting = true;
+        try
+        {
+            var request = new MarketDataDukascopyIngestRequest(
+                _ingestSymbol.Trim().ToUpperInvariant(),
+                DateTime.SpecifyKind(_ingestStartDate!.Value.Date, DateTimeKind.Utc).ToString("O"),
+                DateTime.SpecifyKind(_ingestEndDate!.Value.Date.AddDays(1).AddTicks(-1), DateTimeKind.Utc).ToString("O"),
+                CorruptPayload: false,
+                FailFirstAttempt: false,
+                PersistenceMode: _persistenceMode);
+            _lastIngestResult = await _hubConnection.InvokeAsync<MarketDataDukascopyIngestResponse>("IngestMarketData", request);
+            await RefreshCheckpointTableAsync();
+            await RefreshPreviewAsync(_ingestSymbol);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Market data ingestion failed.");
+            _ingestionError = "Ingestion failed.";
+        }
+        finally
+        {
+            _ingestSubmitting = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task BuildDatasetAsync()
+    {
+        _datasetError = string.Empty;
+        if (_datasetForm is null || _hubConnection is null)
+        {
+            _datasetError = "Dataset form is not ready.";
+            return;
+        }
+
+        await _datasetForm.ValidateAsync();
+        string? datasetError = null;
+        if (!_datasetForm.IsValid || !TryValidateDatasetDateRange(out datasetError))
+        {
+            _datasetError = datasetError ?? "Validation failed.";
+            return;
+        }
+
+        _datasetSubmitting = true;
+        try
+        {
+            var request = new MarketDataDatasetBuildRequest(
+                _datasetSymbol.Trim().ToUpperInvariant(),
+                DateTime.SpecifyKind(_isStartDate!.Value.Date, DateTimeKind.Utc),
+                DateTime.SpecifyKind(_isEndDate!.Value.Date.AddDays(1).AddTicks(-1), DateTimeKind.Utc),
+                DateTime.SpecifyKind(_oosStartDate!.Value.Date, DateTimeKind.Utc),
+                DateTime.SpecifyKind(_oosEndDate!.Value.Date.AddDays(1).AddTicks(-1), DateTimeKind.Utc),
+                _adjustmentPolicyVersion.Trim(),
+                _validationThreshold);
+            _datasetResult = await _hubConnection.InvokeAsync<MarketDataDatasetBuildResponse>("BuildMarketDataDataset", request);
+            _anomalies = _datasetResult.Anomalies.OrderByDescending(x => x.TimestampUtc).ToList();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Dataset build failed.");
+            _datasetError = "Dataset build failed.";
+        }
+        finally
+        {
+            _datasetSubmitting = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task CopyHashAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_datasetResult?.DatasetHash))
+        {
+            return;
+        }
+
+        await JS.InvokeVoidAsync("navigator.clipboard.writeText", _datasetResult.DatasetHash);
+    }
+
+    private async Task RefreshPersistenceModeAsync()
+    {
+        if (_hubConnection is null)
+        {
+            return;
+        }
+
+        var response = await _hubConnection.InvokeAsync<MarketDataPersistenceModeResponse>("GetMarketDataPersistenceMode");
+        _persistenceMode = string.IsNullOrWhiteSpace(response.Mode) ? "Unknown" : response.Mode;
+    }
+
+    private async Task RefreshCheckpointTableAsync()
+    {
+        if (_hubConnection is null)
+        {
+            return;
+        }
+
+        var rows = await _hubConnection.InvokeAsync<IReadOnlyList<MarketDataCheckpointRow>>("GetMarketDataCheckpoints");
+        _checkpoints = rows.ToList();
+    }
+
+    private async Task RefreshPreviewAsync(string symbol)
+    {
+        if (_hubConnection is null)
+        {
+            return;
+        }
+
+        var rows = await _hubConnection.InvokeAsync<IReadOnlyList<MarketDataDailyBarRow>>("GetLatestDailyBars", symbol, 20);
+        _latestBars = rows.ToList();
+    }
+
+    private bool TryValidateIngestionDateRange(out string? error)
+    {
+        error = null;
+        if (_ingestStartDate is null || _ingestEndDate is null)
+        {
+            error = "Start and End UTC are required.";
+            return false;
+        }
+
+        if (_ingestEndDate.Value.Date < _ingestStartDate.Value.Date)
+        {
+            error = "End date cannot be before start date.";
+            return false;
+        }
+
+        return true;
+    }
+
+    private bool TryValidateDatasetDateRange(out string? error)
+    {
+        error = null;
+        if (_isStartDate is null || _isEndDate is null || _oosStartDate is null || _oosEndDate is null)
+        {
+            error = "All IS/OOS dates are required.";
+            return false;
+        }
+
+        if (_isEndDate.Value.Date < _isStartDate.Value.Date ||
+            _oosEndDate.Value.Date < _oosStartDate.Value.Date ||
+            _oosStartDate.Value.Date < _isStartDate.Value.Date)
+        {
+            error = "Invalid IS/OOS date range.";
+            return false;
+        }
+
+        return true;
+    }
+
+    private static string? ValidateSymbol(string value)
+    {
+        var candidate = (value ?? string.Empty).Trim();
+        if (candidate.Length == 0)
+        {
+            return "Symbol is required.";
+        }
+
+        return SymbolRegex.IsMatch(candidate) ? null : "Use 3-12 alphanumeric chars (e.g., EURUSD, AAPL).";
+    }
+
+    private static string FormatUtc(DateTime? value)
+        => value.HasValue ? value.Value.ToString("yyyy-MM-dd HH:mm:ss 'UTC'") : "—";
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_hubConnection is not null)
+        {
+            await _hubConnection.DisposeAsync();
+        }
+    }
+}

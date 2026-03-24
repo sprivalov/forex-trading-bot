@@ -1,0 +1,34 @@
+---
+description: Apply Strategy, Circuit Breaker/Retry, and Facade patterns
+alwaysApply: false
+---
+
+# Design Patterns for Cloud and GoF
+
+## Strategy Pattern
+- Use Strategy when business rules vary by context (region, product tier, partner, risk profile).
+- Encapsulate each algorithm/behavior in separate strategy implementations.
+- Select strategy via explicit policy/configuration, not scattered conditionals.
+- Keep common orchestration in application services; keep variable rules in strategies.
+
+## Circuit Breaker and Retry
+- Wrap external API calls with retry and circuit breaker policies.
+- Retry only transient failures with bounded attempts and exponential backoff.
+- Do not retry non-transient or validation failures.
+- Use circuit breaker states (closed/open/half-open) to prevent cascading failures.
+- Emit telemetry for retries, open circuits, and fallback paths.
+
+## Facade Pattern
+- Expose a simplified interface for complex subsystems or multi-step workflows.
+- Facades coordinate multiple services/adapters while hiding implementation complexity.
+- Keep facades thin: orchestration and composition only, not deep business rules.
+
+## Composition Guidelines
+- Combine Strategy + Facade to simplify consumers while preserving rule flexibility.
+- Place Circuit Breaker/Retry around Facade dependencies that call external systems.
+- Keep domain invariants independent from resilience mechanism details.
+
+## Prohibited Patterns
+- No giant service classes with mixed orchestration, resilience, and business logic.
+- No duplicated retry logic scattered across handlers/controllers.
+- No direct low-level vendor client calls from feature/application entrypoints.

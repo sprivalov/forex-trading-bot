@@ -1,0 +1,409 @@
+@page "/simulator"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using System.Globalization
+@using Apex.Admin.Security
+@using Apex.Admin.Services
+@using Apex.Admin.Testing
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.SignalR.Client
+@using Microsoft.Extensions.Logging
+@using Microsoft.JSInterop
+@inject IJSRuntime JsRuntime
+@inject IHubAccessTokenService HubAccessTokenService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject HubUriResolver HubUriResolver
+@inject ILogger<Simulator> Logger
+@implements IAsyncDisposable
+
+<div data-testid="simulator-page-heading">
+    <MudText Typo="Typo.h5" HtmlTag="h5">Backtesting Simulator</MudText>
+</div>
+
+<MudCard Class="mt-4" data-testid="simulator-form-card">
+    <MudCardHeader title="Run Configuration" />
+    <MudCardContent>
+        <MudForm @ref="_form">
+            <MudGrid>
+                <MudItem xs="12" md="8">
+                    <MudText Typo="Typo.caption">Tick Count (@_model.TickCount.ToString("N0", CultureInfo.InvariantCulture))</MudText>
+                    <MudSlider T="int" Min="10" Max="1000000" Step="10" @bind-Value="_model.TickCount" data-testid="simulator-tickcount-slider" />
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudNumericField T="int" Label="Tick Count" InputId="sim-input-tickcount" Min="10" Max="1000000" @bind-Value="_model.TickCount" data-testid="simulator-tickcount-input" />
+                </MudItem>
+                <MudItem xs="12" md="3">
+                    <MudNumericField T="decimal" Label="ATR" InputId="sim-input-atr" @bind-Value="_model.Atr" Required="true" Min="0.000001m" Immediate="true" data-testid="simulator-atr" />
+                </MudItem>
+                <MudItem xs="12" md="3">
+                    <MudNumericField T="decimal" Label="High Volatility Threshold" InputId="sim-input-threshold" @bind-Value="_model.HighVolatilityAtrThreshold" Required="true" Min="0.000001m" Immediate="true" data-testid="simulator-threshold" />
+                </MudItem>
+                <MudItem xs="12" md="3">
+                    <MudNumericField T="decimal" Label="High Volatility Multiplier" InputId="sim-input-multiplier" @bind-Value="_model.HighVolatilityMultiplier" Required="true" Min="1.0m" Immediate="true" data-testid="simulator-multiplier" />
+                </MudItem>
+                <MudItem xs="12" md="3">
+                    <MudSwitch T="bool" @bind-Value="_model.Headless" Label="Headless (skip equity curve)" data-testid="simulator-headless-toggle" />
+                </MudItem>
+            </MudGrid>
+
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       Disabled="@_isRunning"
+                       OnClick="RunSimulationAsync"
+                       data-testid="simulator-run-button">
+                Run Simulation
+            </MudButton>
+        </MudForm>
+
+        @if (_isRunning)
+        {
+            <MudProgressLinear Class="mt-3" Indeterminate="true" Color="Color.Info" data-testid="simulator-progress" />
+            <MudText Typo="Typo.caption" Color="Color.Secondary" data-testid="simulator-elapsed">Elapsed: @_elapsedLabel</MudText>
+        }
+    </MudCardContent>
+</MudCard>
+
+<MudGrid Class="mt-4">
+    <MudItem xs="12" sm="6" md="3">
+        <MudCard data-testid="sim-result-processed">
+            <MudCardContent>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Processed Ticks</MudText>
+                <MudText Typo="Typo.h6">@_result.ProcessedTicks.ToString("N0", CultureInfo.InvariantCulture)</MudText>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" sm="6" md="3">
+        <MudCard data-testid="sim-result-throughput">
+            <MudCardContent>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Throughput</MudText>
+                <MudChip T="string" Color="@GetThroughputColor(_result.TicksPerSecond)">
+                    @_result.TicksPerSecond.ToString("N0", CultureInfo.InvariantCulture) ticks/s
+                </MudChip>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" sm="6" md="3">
+        <MudCard data-testid="sim-result-hash">
+            <MudCardContent>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Output Hash</MudText>
+                <MudText Typo="Typo.body2">@GetTruncatedHash()</MudText>
+                <MudButton Variant="Variant.Text" Color="Color.Primary" OnClick="CopyHashAsync" Disabled="@string.IsNullOrWhiteSpace(_result.OutputHash)">Copy</MudButton>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" sm="6" md="3">
+        <MudCard data-testid="sim-result-clock">
+            <MudCardContent>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Clock Mode</MudText>
+                <MudChip T="string" Color="Color.Info">@_result.ClockMode</MudChip>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+@if (!_model.Headless)
+{
+    <MudPaper Class="mt-4 pa-4" Elevation="2" Style="width: 900px; height: 320px;" data-testid="sim-equity-chart-container">
+        <canvas id="equity-chart" width="900" height="300"></canvas>
+    </MudPaper>
+}
+
+<MudCard Class="mt-4" data-testid="sim-history-card">
+    <MudCardHeader title="Run History (Last 10)" />
+    <MudCardContent>
+        <MudSimpleTable Dense="true" Hover="true">
+            <thead>
+                <tr>
+                    <th>Run #</th>
+                    <th>Tick Count</th>
+                    <th>Throughput</th>
+                    <th>Output Hash</th>
+                    <th>Timestamp (UTC)</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var run in _history)
+                {
+                    var highlight = HasMatchingHash(run.OutputHash) ? "background-color: rgba(33, 150, 243, 0.12);" : string.Empty;
+                    <tr style="@highlight">
+                        <td>@run.RunNumber</td>
+                        <td>@run.TickCount.ToString("N0", CultureInfo.InvariantCulture)</td>
+                        <td>@run.TicksPerSecond.ToString("N0", CultureInfo.InvariantCulture)</td>
+                        <td>@Truncate(run.OutputHash, 16)</td>
+                        <td>@run.TimestampUtc.ToString("O")</td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+    </MudCardContent>
+</MudCard>
+
+@code {
+    private MudForm? _form;
+    private HubConnection? _hubConnection;
+    private IJSObjectReference? _chartModule;
+    private PeriodicTimer? _timer;
+    private CancellationTokenSource? _elapsedCts;
+    private Task? _elapsedTask;
+    private DateTime _runStartedUtc;
+    private bool _isRunning;
+    private string _elapsedLabel = "0.0s";
+
+    private SimulatorFormModel _model = new();
+    private SimulatorRunResponse _result = new(0, 0, string.Empty, string.Empty, 0, "Deterministic");
+    private readonly List<RunHistoryItem> _history = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var hubUri = HubUriResolver.Resolve("/hubs/live-price");
+        _hubConnection = new HubConnectionBuilder()
+            .WithUrl(hubUri, options =>
+            {
+                options.AccessTokenProvider = () => Task.FromResult<string?>(
+                    HubAccessTokenService.IssueToken(TimeSpan.FromMinutes(5)));
+            })
+            .WithAutomaticReconnect()
+            .Build();
+
+        try
+        {
+            await _hubConnection.StartAsync();
+            await LoadServerHistoryAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Simulator page initialization failed.");
+        }
+    }
+
+    private async Task LoadServerHistoryAsync()
+    {
+        if (_hubConnection is null) return;
+        try
+        {
+            var serverHistory = await _hubConnection.InvokeAsync<List<ServerRunHistoryEntry>>("GetSimulatorRunHistory", 10);
+            foreach (var entry in serverHistory)
+            {
+                if (_history.All(h => h.RunNumber != entry.RunNumber))
+                {
+                    _history.Add(new RunHistoryItem(
+                        entry.RunNumber, entry.TickCount, entry.TicksPerSecond,
+                        entry.OutputHash, entry.TimestampUtc));
+                }
+            }
+            _history.Sort((a, b) => b.RunNumber.CompareTo(a.RunNumber));
+            while (_history.Count > 10) _history.RemoveAt(_history.Count - 1);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to load simulator run history from server.");
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            _chartModule = await JsRuntime.InvokeAsync<IJSObjectReference>("import", "/js/charting-lib.js");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Simulator chart module import failed.");
+        }
+    }
+
+    private async Task RunSimulationAsync()
+    {
+        if (_hubConnection is null)
+        {
+            return;
+        }
+
+        await (_form?.ValidateAsync() ?? Task.CompletedTask);
+        if (_form is not null && !_form.IsValid)
+        {
+            return;
+        }
+
+        _isRunning = true;
+        _runStartedUtc = DateTime.UtcNow;
+        _timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
+        _elapsedCts?.Cancel();
+        _elapsedCts?.Dispose();
+        _elapsedCts = new CancellationTokenSource();
+        _elapsedTask = TickElapsedAsync(_elapsedCts.Token);
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            var request = new SimulatorRunRequest(
+                _model.TickCount,
+                _model.Atr,
+                _model.HighVolatilityAtrThreshold,
+                _model.HighVolatilityMultiplier,
+                _model.Headless);
+            _result = await _hubConnection.InvokeAsync<SimulatorRunResponse>("RunSimulator", request);
+            PushHistory(_result);
+            if (!_model.Headless && _chartModule is not null)
+            {
+                var points = BuildEquityPoints(_result.EquityCurve);
+                await _chartModule.InvokeVoidAsync("renderEquityCurve", "equity-chart", points);
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Simulator run failed.");
+        }
+        finally
+        {
+            _isRunning = false;
+            if (_elapsedCts is not null)
+            {
+                _elapsedCts.Cancel();
+            }
+            _timer?.Dispose();
+            _timer = null;
+            if (_elapsedTask is not null)
+            {
+                try
+                {
+                    await _elapsedTask;
+                }
+                catch (OperationCanceledException)
+                {
+                    // Expected on run completion or disposal.
+                }
+            }
+            _elapsedLabel = $"{(DateTime.UtcNow - _runStartedUtc).TotalSeconds:F1}s";
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task TickElapsedAsync(CancellationToken cancellationToken)
+    {
+        if (_timer is null)
+        {
+            return;
+        }
+
+        while (await _timer.WaitForNextTickAsync(cancellationToken))
+        {
+            _elapsedLabel = $"{(DateTime.UtcNow - _runStartedUtc).TotalSeconds:F1}s";
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task CopyHashAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_result.OutputHash))
+        {
+            return;
+        }
+
+        await JsRuntime.InvokeVoidAsync("navigator.clipboard.writeText", _result.OutputHash);
+    }
+
+    private static Color GetThroughputColor(double ticksPerSecond)
+        => ticksPerSecond switch
+        {
+            > 500000d => Color.Success,
+            > 100000d => Color.Warning,
+            _ => Color.Error
+        };
+
+    private string GetTruncatedHash() => Truncate(_result.OutputHash, 16);
+
+    private static string Truncate(string value, int max)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return "-";
+        }
+
+        return value.Length <= max ? value : $"{value[..max]}...";
+    }
+
+    private static List<EquityPoint> BuildEquityPoints(string equityCurve)
+    {
+        var points = new List<EquityPoint>();
+        var segments = equityCurve.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        for (var i = 0; i < segments.Length; i++)
+        {
+            var fields = segments[i].Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (fields.Length < 2 ||
+                !int.TryParse(fields[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var index) ||
+                !decimal.TryParse(fields[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var equity))
+            {
+                continue;
+            }
+
+            points.Add(new EquityPoint(index, equity));
+        }
+
+        return points;
+    }
+
+    private void PushHistory(SimulatorRunResponse result)
+    {
+        _history.Insert(0, new RunHistoryItem(
+            _history.Count == 0 ? 1 : _history.Max(x => x.RunNumber) + 1,
+            result.TickCount,
+            result.TicksPerSecond,
+            result.OutputHash,
+            DateTime.UtcNow));
+        if (_history.Count > 10)
+        {
+            _history.RemoveAt(_history.Count - 1);
+        }
+    }
+
+    private bool HasMatchingHash(string hash)
+        => !string.IsNullOrWhiteSpace(hash) && _history.Count(x => x.OutputHash == hash) > 1;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_elapsedCts is not null)
+        {
+            _elapsedCts.Cancel();
+        }
+        _timer?.Dispose();
+        if (_elapsedTask is not null)
+        {
+            try
+            {
+                await _elapsedTask;
+            }
+            catch (OperationCanceledException)
+            {
+                // Expected during component disposal.
+            }
+        }
+        _elapsedCts?.Dispose();
+        if (_hubConnection is not null)
+        {
+            await _hubConnection.DisposeAsync();
+        }
+        if (_chartModule is not null)
+        {
+            await _chartModule.DisposeAsync();
+        }
+    }
+
+    private sealed class SimulatorFormModel
+    {
+        public int TickCount { get; set; } = 1000;
+        public decimal Atr { get; set; } = 0.0012m;
+        public decimal HighVolatilityAtrThreshold { get; set; } = 0.0010m;
+        public decimal HighVolatilityMultiplier { get; set; } = 1.5m;
+        public bool Headless { get; set; }
+    }
+
+    private sealed record EquityPoint(int Index, decimal Value);
+    private sealed record RunHistoryItem(int RunNumber, int TickCount, double TicksPerSecond, string OutputHash, DateTime TimestampUtc);
+    private sealed record ServerRunHistoryEntry(int RunNumber, int TickCount, double TicksPerSecond, string OutputHash, string ClockMode, DateTime TimestampUtc);
+}

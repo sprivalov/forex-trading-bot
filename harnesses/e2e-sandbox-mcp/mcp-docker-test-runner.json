@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "version": "0.1.0",
+  "name": "e2e-docker-test-runner",
+  "description": "Mock MCP configuration exposing safe sandboxed E2E commands only.",
+  "policy": {
+    "host_execution": "forbidden",
+    "allowed_execution_contexts": [
+      "docker-compose",
+      "containerized-runner"
+    ],
+    "deny_commands": [
+      "npx playwright test",
+      "pnpm playwright test",
+      "npm run test:e2e",
+      "yarn playwright test"
+    ]
+  },
+  "server": {
+    "id": "sandboxed-e2e-runner",
+    "transport": "stdio",
+    "command": "node",
+    "args": [
+      "tools/mcp/docker-test-runner.js"
+    ]
+  },
+  "tools": [
+    {
+      "name": "run_e2e_suite",
+      "description": "Run full E2E suite inside sandbox via Make target.",
+      "safe_command": "make test-e2e",
+      "working_directory": ".",
+      "execution_context": "docker-compose",
+      "timeout_ms": 1800000,
+      "artifacts": [
+        "playwright-report/",
+        "test-results/",
+        "trace.zip"
+      ]
+    },
+    {
+      "name": "run_e2e_spec",
+      "description": "Run a specific Playwright spec inside sandbox.",
+      "safe_command_template": "make test-e2e SPEC={spec}",
+      "required_params": [
+        "spec"
+      ],
+      "execution_context": "docker-compose",
+      "timeout_ms": 900000
+    },
+    {
+      "name": "collect_e2e_artifacts",
+      "description": "Collect logs, traces, screenshots, and videos from sandbox outputs.",
+      "safe_command": "make test-e2e-artifacts",
+      "execution_context": "docker-compose",
+      "timeout_ms": 120000
+    }
+  ],
+  "agent_usage_notes": [
+    "Always call run_e2e_suite or run_e2e_spec; never execute host-native Playwright commands.",
+    "If sandbox is unavailable, stop and request user guidance instead of falling back to host execution.",
+    "Parse terminal output and trace artifacts before proposing fixes."
+  ]
+}

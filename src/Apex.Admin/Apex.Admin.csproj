@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Apex.Application/Apex.Application.csproj" />
+    <ProjectReference Include="../Apex.Infrastructure/Apex.Infrastructure.csproj" />
+    <ProjectReference Include="..\Apex.Contracts\Apex.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MediatR" Version="14.1.0" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.5" />
+    <PackageReference Include="MudBlazor" Version="9.2.0" />
+  </ItemGroup>
+</Project>

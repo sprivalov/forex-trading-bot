@@ -1,0 +1,87 @@
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 1s
+      retries: 30
+
+  apex-engine:
+    image: mcr.microsoft.com/dotnet/sdk:10.0
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    command: >
+      bash -lc "dotnet run --project src/Apex.Engine/Apex.Engine.csproj"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - DOTNET_ENVIRONMENT=Development
+      - Redis__Host=redis
+      - Redis__Port=6379
+      - FIX__ConfigPath=src/Apex.Engine/config/fix.cfg
+      - FIX__DemoMode=true
+      - FIX_SENDER_COMP_ID=E2E_SENDER
+      - FIX_TARGET_COMP_ID=E2E_TARGET
+      - FIX_PASSWORD=e2e-password
+      - RiskState__ScopeKey=acct:e2e
+      - AI__Mode=${AI_MODE:-Mock}
+      - AI__ModelPath=${AI_MODEL_PATH:-assets/models/dev-lightgbm-model.zip}
+      - AI__MockProbability=${AI_MOCK_PROBABILITY:-0.82}
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f 'Apex.Engine.csproj' >/dev/null"]
+      interval: 2s
+      timeout: 1s
+      retries: 30
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  apex-admin:
+    image: mcr.microsoft.com/dotnet/sdk:10.0
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    command: >
+      bash -lc "dotnet run --project src/Apex.Admin/Apex.Admin.csproj --urls http://0.0.0.0:5057"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - E2E__EnableTestEndpoints=true
+      - AdminSecurity__ApiKey=${ADMIN_E2E_API_KEY:-local-e2e-key}
+      - AdminSecurity__DefaultScopeKey=acct:e2e
+      - AdminSecurity__LocalhostOnly=false
+      - Redis__Host=redis
+      - Redis__Port=6379
+      - SignalR__InternalBaseUrl=http://localhost:5057
+      - MarketData__Dukascopy__UseMock=true
+      - MarketData__Tiingo__UseMock=true
+    healthcheck:
+      test: ["CMD-SHELL", "bash -lc 'exec 3<>/dev/tcp/127.0.0.1/5057'"]
+      start_period: 90s
+      interval: 2s
+      timeout: 2s
+      retries: 45
+    depends_on:
+      redis:
+        condition: service_healthy
+      apex-engine:
+        condition: service_healthy
+
+  e2e-runner:
+    build:
+      context: .
+      dockerfile: docker/e2e-runner.Dockerfile
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    environment:
+      - CI=1
+      - BASE_URL=http://apex-admin:5057
+      - NO_PROXY=apex-admin,localhost,127.0.0.1
+      - no_proxy=apex-admin,localhost,127.0.0.1
+      - ADMIN_E2E_API_KEY=${ADMIN_E2E_API_KEY:-local-e2e-key}
+      - RISK_STATE_SCOPE=acct:e2e
+    depends_on:
+      apex-admin:
+        condition: service_healthy

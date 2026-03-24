@@ -1,0 +1,71 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Apex.Application/Apex.Application.csproj" />
+    <ProjectReference Include="../../src/Apex.Domain/Apex.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="TradingEngineLockModeTests.cs" />
+    <Compile Remove="FixGatewayOptionsValidatorTests.cs" />
+    <Compile Remove="DependencyReadinessHealthCheckTests.cs" />
+    <Compile Remove="EngineDemoModeIntegrationTests.cs" />
+    <Compile Remove="AiModeSecurityGuardTests.cs" />
+    <Compile Remove="TcpRedisReadinessProbeTlsTests.cs" />
+    <Compile Remove="RedisPingProtocolTests.cs" />
+    <Compile Remove="LivePriceHubFixTests.cs" />
+    <Compile Remove="MarketData/LivePriceHubMarketDataTests.cs" />
+    <Compile Remove="LivePriceHubRefactorContractTests.cs" />
+    <Compile Remove="Services/DemoSeedCoordinatorTests.cs" />
+    <Compile Remove="Services/FileKillSwitchAuditRepositoryTests.cs" />
+    <Compile Remove="Services/BroadcastOhlcHelperTests.cs" />
+    <Compile Remove="Services/DemoPriceWalkerTests.cs" />
+    <Compile Remove="Services/DemoFixHealthStateTests.cs" />
+    <Compile Remove="Services/DemoSeedDataBuilderTests.cs" />
+    <Compile Remove="Services/DemoSignalStateTests.cs" />
+    <Compile Remove="Services/SimulatorRunHistoryStoreTests.cs" />
+    <Compile Remove="Services/HubUriResolverTests.cs" />
+    <Compile Remove="Services/FakeNavigationManager.cs" />
+    <Compile Remove="HubAccessTokenServiceTests.cs" />
+    <Compile Remove="AdminSecurityOptionsValidatorTests.cs" />
+    <Compile Remove="AdminTelemetryServiceTests.cs" />
+    <Compile Remove="MarketData/PostgresMarketDataPersistenceTests.cs" />
+    <Compile Remove="MarketData/HistoricalIngestionOrchestratorTests.cs" />
+    <Compile Remove="MarketData/HistoricalIngestionOrchestratorTests.Helpers.cs" />
+    <Compile Remove="MarketData/IngestionObservabilityTests.cs" />
+    <Compile Remove="MarketData/MarketDataAclContractTests.cs" />
+    <Compile Remove="MarketData/FileMarketDataRepositoriesTests.cs" />
+    <Compile Remove="MarketData/InMemoryTimeSeriesRepositoryTests.cs" />
+    <Compile Remove="MarketData/FixtureIntegrityTests.cs" />
+    <Compile Remove="MarketData/DukascopyIngestionIntegrationTests.cs" />
+    <Compile Remove="MarketData/MarketDataDemoModeIntegrationTests.cs" />
+    <Compile Remove="MarketData/FixtureTiingoDataAdapterTests.cs" />
+    <Compile Remove="MarketData/FixtureTiingoDataAdapterValidationTests.cs" />
+    <Compile Remove="MarketData/FixtureDukascopyHistoricalClientTests.cs" />
+    <Compile Remove="NullFixSessionManagerTests.cs" />
+    <Compile Remove="NullTradingGatewayTests.cs" />
+    <Compile Remove="FixAdapterContractsTests.cs" />
+    <Compile Remove="QuickFixTradeSessionHostTests.cs" />
+    <Compile Remove="MarketData/DukascopyHistoricalHttpClientTests.cs" />
+    <Compile Remove="MarketData/DukascopyDataAdapterTests.cs" />
+    <Compile Remove="MarketData/TiingoDataAdapterTests.cs" />
+    <Compile Remove="MarketData/DatasetAssemblyServiceTests.cs" />
+    <Compile Remove="AI/ConfidenceScorerFactoryTests.cs" />
+    <Compile Remove="AI/MlNetConfidenceScorerOptionsValidatorTests.cs" />
+    <Compile Remove="Backtesting/HistoricalBinaryProviderTests.cs" />
+    <Compile Remove="RiskStateJsonContractTests.cs" />
+  </ItemGroup>
+</Project>

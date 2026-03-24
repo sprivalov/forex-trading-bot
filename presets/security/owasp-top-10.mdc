@@ -1,0 +1,36 @@
+---
+description: Enforce OWASP Top 10 controls for secure code
+alwaysApply: false
+---
+
+# OWASP Top 10 Security Rules
+
+## Core Rule
+- Reject implementations that introduce known OWASP Top 10 risks.
+- Security controls must be enforced at design time and in code paths handling untrusted input.
+
+## Injection Controls (SQL and NoSQL)
+- Use parameterized queries or ORM query builders exclusively for dynamic inputs.
+- Prohibit string interpolation/concatenation in SQL or NoSQL query construction.
+- Validate and sanitize all untrusted input with allowlists and schema-based validation.
+
+## Broken Access Control Controls
+- Enforce RBAC or ABAC at both controller/route boundary and service/use-case layer.
+- Deny by default when identity, role, policy, or resource ownership cannot be verified.
+- Prevent IDOR by validating resource ownership/tenant scope on every access path.
+
+## SSRF Controls
+- Block arbitrary outbound URLs from user input.
+- Enforce outbound allowlists for hosts, protocols, and ports.
+- Resolve and re-validate targets to block private/internal network access and redirect abuse.
+
+## XSS Controls
+- Enforce strict input validation for all user-supplied content fields.
+- Apply context-aware output encoding (HTML, attribute, JS, URL) at render boundaries.
+- Disallow unsafe HTML rendering unless sanitized by approved libraries and policies.
+
+## Prohibited Patterns
+- No dynamic query strings from request payloads.
+- No authorization checks only at UI/client layer.
+- No direct server-side fetch to unvalidated user-provided endpoints.
+- No raw unescaped user content in templates or API-generated HTML.

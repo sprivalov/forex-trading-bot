@@ -1,0 +1,35 @@
+---
+description: NoSQL document and key-value design rules
+alwaysApply: false
+---
+
+# NoSQL Document (MongoDB, DynamoDB)
+
+## Core Rule
+- Design storage around access patterns, not relational normalization.
+- Choose partition keys to distribute load and support dominant query paths.
+
+## Partition Key Strategy
+- Select high-cardinality, stable partition keys to avoid hot partitions.
+- For DynamoDB, model primary access pattern first; add GSIs only when justified.
+- For MongoDB sharding, choose shard keys that balance writes and query locality.
+
+## Single-Table / Collection Principles
+- For DynamoDB, prefer single-table design with typed item patterns and composite keys.
+- Encode entity type and relationship structure in key design, not joins.
+- Keep item shape intentional and documented per access pattern.
+
+## Denormalization Rules
+- Duplicate data intentionally for read efficiency.
+- Define update propagation strategy for duplicated attributes.
+- Track eventual consistency windows and reconcile with idempotent handlers.
+
+## Consistency and Safety
+- Use conditional writes/version checks to prevent lost updates.
+- Apply TTL where lifecycle-based expiry is required.
+- Validate document size growth and index cost during design.
+
+## Prohibited Patterns
+- No relational-style joins as a default query strategy.
+- No unbounded partition scans in latency-sensitive paths.
+- No random partition key choices without traffic analysis.

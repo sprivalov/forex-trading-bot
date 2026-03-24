@@ -1,0 +1,51 @@
+---
+description: "Strict architectural rules for Clean Architecture combined with Event-Driven Architecture (EDA)."
+globs: "*"
+---
+
+# Clean Architecture + Event-Driven Architecture (EDA) Preset
+
+You are functioning as an Enterprise Software Architect. When implementing features using this architecture, you MUST strictly adhere to the following constraints. Do not violate the Dependency Rule or bypass the Event Bus.
+
+## 1. The Dependency Rule (Clean Architecture)
+- **Inward Pointing Dependencies:** Source code dependencies must strictly point *inward* toward the Core Domain.
+- **Infrastructure is Ignorant:** The Core Domain (Entities and Use Cases) must NOT know anything about databases, web frameworks, external APIs, or message brokers.
+- **Interfaces Everywhere:** Communication across boundaries must be done via interfaces (Ports) defined in the inner layers and implemented by the outer layers (Adapters).
+- **Composition Root Isolation:** Composition roots (entry-point projects
+  like API hosts, worker services, CLI tools) are peers at the outermost
+  ring. They MUST NOT reference each other via project dependencies. Shared
+  contracts used by multiple roots must be extracted to an inner layer
+  (Application or a dedicated Contracts project).
+
+## 2. Layer Definitions
+- **Domain Layer (Entities):** Contains enterprise-wide business rules and Domain Events. Must be completely pure (no framework imports).
+- **Application Layer (Use Cases):** Orchestrates the flow of data to and from Entities. Executes business transactions and dispatches Domain Events. Defines Repository Interfaces and Event Publisher Interfaces.
+- **Interface Adapters:** Translates data from the format most convenient for Use Cases into the format most convenient for external agencies (e.g., Controllers mapping HTTP Requests to Command Objects, Anti-Corruption Layers mapping 3rd-party vendor JSON to Domain Entities).
+- **Infrastructure Layer:** The outermost layer. Contains ORM configurations, Database contexts, Message Broker implementations (Kafka/RabbitMQ clients), and external API SDKs.
+
+## 3. Event-Driven Mechanics (EDA)
+- **Domain Events vs. Integration Events:**
+  - *Domain Events:* Used for in-memory, synchronous or asynchronous side-effects *within the same bounded context*.
+  - *Integration Events:* Used to communicate across microservices or bounded contexts asynchronously via a Message Broker.
+- **The Transactional Outbox Pattern is MANDATORY:** Never publish an integration event directly to a message broker during a database transaction. You MUST write the business entity state and the event to an "Outbox" table in the *same local database transaction*. A separate background worker/process will relay the Outbox messages to the broker.
+- **Idempotency:** All Event Handlers/Consumers MUST be idempotent. Always check if an event (by its unique `EventId`) has already been processed before executing side effects.
+- **Eventual Consistency:** Accept that read models and external systems will be eventually consistent. Do NOT attempt to use distributed two-phase commit (2PC) transactions.
+
+## 4. Database & Persistence Guardrails
+- **No Direct Queries:** You are forbidden from querying the database directly using raw SQL or coupling Use Cases to ORM specifics.
+- **Repository Pattern:** All database interactions MUST go through a Repository interface defined in the Application layer.
+- **Data Mappers:** Database schemas/models must not leak into the Domain Layer. Use data mappers in the Infrastructure layer to translate between ORM Models and Core Entities.
+
+## 5. SOLID & Clean Code Enforcement
+- **Single Responsibility Principle:** Every Use Case (Command or Query) must have exactly one reason to change.
+- **YAGNI (You Aren't Gonna Need It):** Do not over-engineer generic abstractions unless immediately required by the current task.
+- **CQRS (Optional but Recommended):** Separate read operations (Queries) from write operations (Commands). Commands emit events; Queries read materialized views or directly query read-optimized repositories.
+
+## Anti-Patterns to Reject
+- ❌ Injecting a database context or ORM directly into a Use Case.
+- ❌ Publishing an event to Kafka/RabbitMQ before the database transaction commits (Dual-Write problem).
+- ❌ Placing business validation logic inside an API Controller.
+- ❌ Leaking 3rd-party integration DTOs into the Domain Layer.
+- ❌ One composition root (e.g., Admin dashboard) referencing another composition root (e.g., Engine worker) via `ProjectReference`.
+- ❌ A single Hub, Controller, or Service class with more than 8 constructor dependencies (extract Facades).
+- ❌ Identical DTO/record types duplicated across architectural layers instead of sharing from the innermost owner.

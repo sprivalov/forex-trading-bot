@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Apex.Engine/Apex.Engine.csproj" />
+    <ProjectReference Include="../../src/Apex.Application/Apex.Application.csproj" />
+    <ProjectReference Include="../../src/Apex.Domain/Apex.Domain.csproj" />
+    <ProjectReference Include="../../src/Apex.Contracts/Apex.Contracts.csproj" />
+    <ProjectReference Include="../../src/Apex.Infrastructure/Apex.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../Apex.Application.Tests/TradingEngineLockModeTests.cs" Link="TradingEngineLockModeTests.cs" />
+    <Compile Include="../Apex.Application.Tests/FixGatewayOptionsValidatorTests.cs" Link="FixGatewayOptionsValidatorTests.cs" />
+    <Compile Include="../Apex.Application.Tests/DependencyReadinessHealthCheckTests.cs" Link="DependencyReadinessHealthCheckTests.cs" />
+    <Compile Include="../Apex.Application.Tests/EngineDemoModeIntegrationTests.cs" Link="EngineDemoModeIntegrationTests.cs" />
+    <Compile Include="../Apex.Application.Tests/AiModeSecurityGuardTests.cs" Link="AiModeSecurityGuardTests.cs" />
+    <Compile Include="../Apex.Application.Tests/TcpRedisReadinessProbeTlsTests.cs" Link="TcpRedisReadinessProbeTlsTests.cs" />
+    <Compile Include="../Apex.Application.Tests/RedisPingProtocolTests.cs" Link="RedisPingProtocolTests.cs" />
+  </ItemGroup>
+</Project>

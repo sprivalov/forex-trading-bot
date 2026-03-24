@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Apex.Admin\Apex.Admin.csproj" />
+    <ProjectReference Include="..\..\src\Apex.Application\Apex.Application.csproj" />
+    <ProjectReference Include="..\..\src\Apex.Domain\Apex.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Apex.Infrastructure\Apex.Infrastructure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="UnitTest1.cs" />
+    <Compile Include="../Apex.Application.Tests/LivePriceHubFixTests.cs" Link="LivePriceHubFixTests.cs" />
+    <Compile Include="../Apex.Application.Tests/MarketData/LivePriceHubMarketDataTests.cs" Link="MarketData/LivePriceHubMarketDataTests.cs" />
+    <Compile Include="../Apex.Application.Tests/LivePriceHubRefactorContractTests.cs" Link="LivePriceHubRefactorContractTests.cs" />
+    <Compile Include="../Apex.Application.Tests/Services/DemoSeedCoordinatorTests.cs" Link="Services/DemoSeedCoordinatorTests.cs" />
+    <Compile Include="../Apex.Application.Tests/Services/FileKillSwitchAuditRepositoryTests.cs" Link="Services/FileKillSwitchAuditRepositoryTests.cs" />
+    <Compile Include="../Apex.Application.Tests/Services/BroadcastOhlcHelperTests.cs" Link="Services/BroadcastOhlcHelperTests.cs" />
+    <Compile Include="../Apex.Application.Tests/Services/DemoPriceWalkerTests.cs" Link="Services/DemoPriceWalkerTests.cs" />
+    <Compile Include="../Apex.Application.Tests/Services/HubUriResolverTests.cs" Link="Services/HubUriResolverTests.cs" />
+    <Compile Include="../Apex.Application.Tests/Services/FakeNavigationManager.cs" Link="Services/FakeNavigationManager.cs" />
+    <Compile Include="../Apex.Application.Tests/HubAccessTokenServiceTests.cs" Link="HubAccessTokenServiceTests.cs" />
+    <Compile Include="../Apex.Application.Tests/AdminSecurityOptionsValidatorTests.cs" Link="AdminSecurityOptionsValidatorTests.cs" />
+    <Compile Include="../Apex.Application.Tests/AdminTelemetryServiceTests.cs" Link="AdminTelemetryServiceTests.cs" />
+    <Compile Include="../Apex.Application.Tests/Services/DemoFixHealthStateTests.cs" Link="Services/DemoFixHealthStateTests.cs" />
+    <Compile Include="../Apex.Application.Tests/Services/DemoSeedDataBuilderTests.cs" Link="Services/DemoSeedDataBuilderTests.cs" />
+    <Compile Include="../Apex.Application.Tests/Services/DemoSignalStateTests.cs" Link="Services/DemoSignalStateTests.cs" />
+    <Compile Include="../Apex.Application.Tests/Services/SimulatorRunHistoryStoreTests.cs" Link="Services/SimulatorRunHistoryStoreTests.cs" />
+  </ItemGroup>
+
+</Project>

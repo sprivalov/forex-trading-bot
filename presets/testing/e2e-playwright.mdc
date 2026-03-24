@@ -1,0 +1,45 @@
+---
+description: Playwright E2E execution and failure analysis in sandboxed environments
+alwaysApply: false
+---
+
+# E2E Playwright
+
+## Core Rule
+- Run E2E tests only in a sandboxed environment (for example, Docker Compose).
+- Do not execute Playwright E2E suites directly on the host OS.
+
+## Environment Rules
+- Start required services through sandbox orchestration before test execution.
+- Keep browser, app, and dependency versions pinned for reproducibility.
+- Seed deterministic test data and reset environment between runs when needed.
+
+## Execution Workflow
+1. Bring up sandbox environment (app, dependencies, test runner).
+2. Run Playwright in headless mode through sandbox command entrypoint.
+3. Capture terminal output, screenshots, videos, and trace artifacts.
+4. Parse failures and map them to likely UI/application root causes.
+5. Re-run targeted specs, then full suite after fixes.
+
+## Failure Analysis Rules
+- Parse headless browser terminal output for:
+  - timeout points
+  - selector not found errors
+  - assertion mismatches
+  - navigation/network failures
+- Parse Playwright trace logs to inspect:
+  - action timeline
+  - network requests/responses
+  - console errors
+  - DOM snapshots and retries
+- Correlate terminal failures with trace timeline before proposing fixes.
+
+## Reporting Rules
+- Summarize failing specs by severity and probable cause.
+- Include artifact references (trace, screenshot, video, logs) in findings.
+- Distinguish test flakiness from deterministic product defects.
+
+## Prohibited Patterns
+- No host-native execution of full E2E suite.
+- No root-cause claims without terminal + trace correlation.
+- No mutation of production data sources from sandbox test runs.

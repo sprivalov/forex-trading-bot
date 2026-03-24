@@ -1,0 +1,251 @@
+@page "/fix"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using Apex.Application.Admin
+@using Apex.Admin.Hubs
+@using Apex.Admin.Security
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.SignalR.Client
+@using Microsoft.Extensions.Logging
+@inject IHubAccessTokenService HubAccessTokenService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject HubUriResolver HubUriResolver
+@inject IDialogService DialogService
+@inject ILogger<Fix> Logger
+@implements IAsyncDisposable
+
+<div data-testid="fix-page-heading">
+    <MudText Typo="Typo.h5" HtmlTag="h5">FIX Session Management</MudText>
+</div>
+
+<MudGrid Class="mt-4">
+    <MudItem xs="12" md="6">
+        <MudCard data-testid="fix-session-status-card">
+            <MudCardHeader title="Session Status" />
+            <MudCardContent>
+                @if (_snapshot is null && !_loadFailed)
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">Loading...</MudText>
+                }
+                else if (_loadFailed)
+                {
+                    <MudAlert Severity="Severity.Error">Failed to load FIX session snapshot.</MudAlert>
+                }
+                else if (_snapshot is not null)
+                {
+                    <MudStack Spacing="2">
+                        <div data-testid="fix-connection-state">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Connection:</MudText>
+                            <MudChip T="string" Size="Size.Small" Color="@GetConnectionColor(_snapshot.ConnectionState)">
+                                @_snapshot.ConnectionState
+                            </MudChip>
+                        </div>
+                        <div data-testid="fix-mode-badge">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Mode:</MudText>
+                            <MudChip T="string" Size="Size.Small" Color="@(_snapshot.ModeLabel.Contains("Demo", StringComparison.OrdinalIgnoreCase) ? Color.Warning : Color.Success)">
+                                @_snapshot.ModeLabel
+                            </MudChip>
+                        </div>
+                        <div data-testid="fix-sender-comp-id">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Sender:</MudText>
+                            <MudText Typo="Typo.body2">@_snapshot.SenderCompId</MudText>
+                        </div>
+                        <div data-testid="fix-target-comp-id">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Target:</MudText>
+                            <MudText Typo="Typo.body2">@_snapshot.TargetCompId</MudText>
+                        </div>
+                        @if (_snapshot.IsNullTradingGateway)
+                        {
+                            <MudAlert Severity="Severity.Info" Dense="true" data-testid="fix-null-gateway-label">
+                                NullTradingGateway active.
+                            </MudAlert>
+                        }
+                    </MudStack>
+                }
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+
+    <MudItem xs="12" md="6">
+        <MudCard data-testid="fix-connection-health-card">
+            <MudCardHeader title="Connection Health" />
+            <MudCardContent>
+                @if (_snapshot is not null)
+                {
+                    <MudStack Spacing="2">
+                        <div data-testid="fix-health-heartbeat">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Heartbeat:</MudText>
+                            <MudText Typo="Typo.body2">@FormatHeartbeat(_snapshot.Health.LastHeartbeatUtc)</MudText>
+                        </div>
+                        <div data-testid="fix-health-seq">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Seq In/Out:</MudText>
+                            <MudText Typo="Typo.body2">@FormatSeq(_snapshot.Health.SequenceIn, _snapshot.Health.SequenceOut)</MudText>
+                        </div>
+                        <div data-testid="fix-health-uptime">
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Uptime:</MudText>
+                            <MudText Typo="Typo.body2">@FormatUptime(_snapshot.Health.Uptime)</MudText>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(_snapshot.Health.DemoInfo))
+                        {
+                            <MudAlert Severity="Severity.Info" Dense="true" data-testid="fix-demo-info">
+                                @_snapshot.Health.DemoInfo
+                            </MudAlert>
+                        }
+                    </MudStack>
+                }
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+<MudCard Class="mt-4" data-testid="fix-config-summary-card">
+    <MudCardHeader title="Configuration" />
+    <MudCardContent>
+        @if (_snapshot is not null)
+        {
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudText Typo="Typo.body2" data-testid="fix-config-tls">TLS: @(_snapshot.Config.TlsEnabled ? "Enabled" : "Disabled")</MudText>
+                    <MudText Typo="Typo.body2" data-testid="fix-config-path">Config: @_snapshot.Config.ConfigPath</MudText>
+                    <MudText Typo="Typo.body2" data-testid="fix-config-production">Production: @(_snapshot.Config.ProductionMode ? "Yes" : "No")</MudText>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudText Typo="Typo.body2" data-testid="fix-config-reconnect-max">Max Reconnect: @_snapshot.Config.MaxReconnectAttempts</MudText>
+                    <MudText Typo="Typo.body2" data-testid="fix-config-backoff">Backoff: @_snapshot.Config.BackoffPolicy</MudText>
+                </MudItem>
+            </MudGrid>
+        }
+    </MudCardContent>
+</MudCard>
+
+<MudCard Class="mt-4" data-testid="fix-kill-switch-card">
+    <MudCardHeader title="Kill Switch" />
+    <MudCardContent>
+        <MudButton Variant="Variant.Filled"
+                   Color="Color.Error"
+                   OnClick="OpenKillSwitchDialogAsync"
+                   data-testid="btn-fix-kill-switch">
+            Activate Kill Switch
+        </MudButton>
+        @if (_lastActivation is not null)
+        {
+            <MudAlert Class="mt-3" Severity="Severity.Info" Dense="true" data-testid="fix-kill-switch-result">
+                Scope: @_lastActivation.ScopeKey |
+                Persisted: @(_lastActivation.AuditPersisted ? "Yes" : "No") |
+                Timestamp: @_lastActivation.TimestampUtc.ToString("O")
+            </MudAlert>
+        }
+    </MudCardContent>
+</MudCard>
+
+<MudCard Class="mt-4" data-testid="fix-audit-table-card">
+    <MudCardHeader title="Audit Trail" />
+    <MudCardContent>
+        <MudDataGrid T="KillSwitchAuditTrailEntry"
+                     Items="@_auditTrail"
+                     Dense="true"
+                     Hover="true"
+                     Striped="true"
+                     Bordered="true">
+            <Columns>
+                <PropertyColumn Property="x => x.TimestampUtc" Title="Timestamp" Format="O" />
+                <PropertyColumn Property="x => x.Actor" Title="Actor" />
+                <PropertyColumn Property="x => x.Reason" Title="Reason" />
+                <PropertyColumn Property="x => x.ScopeKey" Title="Scope Key" />
+                <PropertyColumn Property="x => x.CorrelationId" Title="Correlation ID" />
+                <PropertyColumn Property="x => x.Persisted" Title="Persisted" />
+            </Columns>
+        </MudDataGrid>
+    </MudCardContent>
+</MudCard>
+
+@code {
+    private HubConnection? _hubConnection;
+    private FixSessionStatusDto? _snapshot;
+    private List<KillSwitchAuditTrailEntry> _auditTrail = [];
+    private FixKillSwitchActivationResponse? _lastActivation;
+    private bool _loadFailed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var hubUri = HubUriResolver.Resolve("/hubs/live-price");
+        _hubConnection = new HubConnectionBuilder()
+            .WithUrl(hubUri, options =>
+            {
+                options.AccessTokenProvider = () => Task.FromResult<string?>(
+                    HubAccessTokenService.IssueToken(TimeSpan.FromMinutes(5)));
+            })
+            .WithAutomaticReconnect()
+            .Build();
+
+        _hubConnection.On<KillSwitchAuditTrailEntry>("KillSwitchActivated", payload =>
+        {
+            var incoming = payload;
+            _auditTrail = [incoming, .._auditTrail.Where(x => x.CorrelationId != incoming.CorrelationId).Take(99)];
+            _ = InvokeAsync(StateHasChanged);
+        });
+        _hubConnection.On<FixSessionStatusDto>("FixSessionChanged", payload =>
+        {
+            _snapshot = payload;
+            _ = InvokeAsync(StateHasChanged);
+        });
+
+        try
+        {
+            await _hubConnection.StartAsync();
+            _snapshot = await _hubConnection.InvokeAsync<FixSessionStatusDto>("GetFixSessionStatus");
+            var rows = await _hubConnection.InvokeAsync<IReadOnlyList<KillSwitchAuditTrailEntry>>("GetKillSwitchAuditTrail", 50);
+            _auditTrail = rows.OrderByDescending(x => x.TimestampUtc).ToList();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to load FIX page state.");
+            _loadFailed = true;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_hubConnection is not null)
+        {
+            await _hubConnection.DisposeAsync();
+        }
+    }
+
+    private async Task OpenKillSwitchDialogAsync()
+    {
+        if (_hubConnection is null)
+        {
+            return;
+        }
+
+        var dialog = await DialogService.ShowAsync<FixKillSwitchDialog>("Confirm Kill Switch");
+        var result = await dialog.Result;
+        if (result is { Canceled: false } && result.Data is FixKillSwitchRequest request)
+        {
+            try
+            {
+                _lastActivation = await _hubConnection.InvokeAsync<FixKillSwitchActivationResponse>("TriggerKillSwitchWithDetails", request);
+                var rows = await _hubConnection.InvokeAsync<IReadOnlyList<KillSwitchAuditTrailEntry>>("GetKillSwitchAuditTrail", 50);
+                _auditTrail = rows.OrderByDescending(x => x.TimestampUtc).ToList();
+                await InvokeAsync(StateHasChanged);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Kill switch invocation failed from FIX page.");
+            }
+        }
+    }
+
+    private static Color GetConnectionColor(string state)
+        => state switch
+        {
+            "Connected" => Color.Success,
+            "Reconnecting" => Color.Warning,
+            _ => Color.Error
+        };
+
+    private static string FormatHeartbeat(DateTime? value) => value?.ToString("O") ?? "N/A";
+    private static string FormatSeq(int? inbound, int? outbound) => inbound.HasValue && outbound.HasValue ? $"{inbound.Value}/{outbound.Value}" : "N/A";
+    private static string FormatUptime(TimeSpan? value) => value.HasValue ? value.Value.ToString("g") : "N/A";
+}

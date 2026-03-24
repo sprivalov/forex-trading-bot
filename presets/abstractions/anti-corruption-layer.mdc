@@ -1,0 +1,36 @@
+---
+description: Build anti-corruption layers for third-party integrations
+alwaysApply: false
+---
+
+# Anti-Corruption Layer (ACL)
+
+## Core Rule
+- Isolate external vendors behind an Anti-Corruption Layer.
+- The AI must never leak 3rd-party vendor models (e.g., Plaid or IBKR JSON structures) into the core domain.
+- Vendor DTOs must be mapped to internal Domain entities before use in core logic.
+
+## ACL Structure
+- Define domain-facing ports and canonical internal contracts first.
+- Implement translator/mappers in the ACL adapter boundary.
+- Keep vendor-specific field names, enums, and status codes inside ACL components only.
+
+## Mapping Requirements
+- Inbound mapping: Vendor DTO -> Internal canonical DTO/entity/value object.
+- Outbound mapping: Internal intent/command -> Vendor request DTO.
+- Normalize time, currency, precision, IDs, and error semantics into internal types.
+
+## Error and Resilience Rules
+- Convert vendor errors into internal error taxonomy.
+- Hide transport details (HTTP status, vendor codes) from core domain.
+- Add retries, backoff, and circuit-breaker behavior in integration adapters, not domain services.
+
+## Prohibited Patterns
+- No vendor SDK models in domain entities, use-cases, or business rules.
+- No vendor JSON schema assumptions in core validation logic.
+- No direct vendor client usage outside ACL/integration adapters.
+
+## Verification Checklist
+- Can vendor integration be swapped with only ACL changes?
+- Do domain use-cases operate only on internal models?
+- Are vendor model references absent from core domain packages?

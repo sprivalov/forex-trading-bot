@@ -1,0 +1,33 @@
+# Build output
+bin/
+obj/
+TestResults/
+artifacts/
+*.trx
+
+# IDE / editor
+*.user
+*.suo
+*.cache
+.vs/
+.idea/
+.cursor/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Node
+node_modules/
+
+# Test artifacts
+test-results/
+playwright-report/
+
+# Environment files (keep .env.example as reference)
+.env
+.env.*
+!.env.example
+
+# Agent transcripts (local-only context)
+agent-transcripts/

@@ -1,0 +1,32 @@
+---
+description: Domain rules for fintech trading workflows and controls
+alwaysApply: false
+---
+
+# Fintech Trading Domain
+
+## Core Rule
+- Model orders, fills, positions, cash, and risk as explicit domain concepts.
+- Treat order lifecycle as stateful and auditable from intent to settlement.
+- Core risk and position invariants MUST be encapsulated in Aggregate Roots with internal state mutation and domain event emission -- not exposed as stateless static utility methods.
+- Domain events MUST be raised from within aggregates using a collected `UncommittedEvents` pattern and dispatched by the Application layer after persistence.
+
+## Trading Integrity Rules
+- Validate order constraints pre-trade (side, quantity, limit/market fields, time-in-force).
+- Enforce idempotency keys on order submission and cancel/replace operations.
+- Track partial fills and average execution price deterministically.
+
+## Risk and Compliance Rules
+- Apply pre-trade risk checks (buying power, exposure, concentration limits).
+- Enforce post-trade controls for reconciliation and exception workflows.
+- Record immutable audit events for all order state transitions.
+
+## Precision and Time Rules
+- Use decimal-safe math for monetary and quantity calculations.
+- Normalize timestamps to UTC and preserve exchange/event source time.
+- Never use floating-point for balances, prices, or PnL calculations.
+
+## Prohibited Patterns
+- No direct vendor API models in core trading domain.
+- No silent order state mutation without audit event emission.
+- No best-effort retries that can duplicate order intent.

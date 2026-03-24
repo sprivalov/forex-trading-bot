@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Apex.Infrastructure\Apex.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Apex.Application\Apex.Application.csproj" />
+    <ProjectReference Include="..\..\src\Apex.Domain\Apex.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="UnitTest1.cs" />
+    <Compile Include="../Apex.Application.Tests/MarketData/PostgresMarketDataPersistenceTests.cs" Link="MarketData/PostgresMarketDataPersistenceTests.cs" />
+    <Compile Include="../Apex.Application.Tests/MarketData/HistoricalIngestionOrchestratorTests.cs" Link="MarketData/HistoricalIngestionOrchestratorTests.cs" />
+    <Compile Include="../Apex.Application.Tests/MarketData/HistoricalIngestionOrchestratorTests.Helpers.cs" Link="MarketData/HistoricalIngestionOrchestratorTests.Helpers.cs" />
+    <Compile Include="../Apex.Application.Tests/MarketData/IngestionObservabilityTests.cs" Link="MarketData/IngestionObservabilityTests.cs" />
+    <Compile Include="../Apex.Application.Tests/MarketData/MarketDataAclContractTests.cs" Link="MarketData/MarketDataAclContractTests.cs" />
+    <Compile Include="../Apex.Application.Tests/MarketData/FileMarketDataRepositoriesTests.cs" Link="MarketData/FileMarketDataRepositoriesTests.cs" />
+    <Compile Include="../Apex.Application.Tests/MarketData/InMemoryTimeSeriesRepositoryTests.cs" Link="MarketData/InMemoryTimeSeriesRepositoryTests.cs" />
+    <Compile Include="../Apex.Application.Tests/MarketData/FixtureIntegrityTests.cs" Link="MarketData/FixtureIntegrityTests.cs" />
+    <Compile Include="../Apex.Application.Tests/MarketData/DukascopyIngestionIntegrationTests.cs" Link="MarketData/DukascopyIngestionIntegrationTests.cs" />
+    <Compile Include="../Apex.Application.Tests/MarketData/MarketDataDemoModeIntegrationTests.cs" Link="MarketData/MarketDataDemoModeIntegrationTests.cs" />
+    <Compile Include="../Apex.Application.Tests/MarketData/FixtureTiingoDataAdapterTests.cs" Link="MarketData/FixtureTiingoDataAdapterTests.cs" />
+    <Compile Include="../Apex.Application.Tests/MarketData/FixtureTiingoDataAdapterValidationTests.cs" Link="MarketData/FixtureTiingoDataAdapterValidationTests.cs" />
+    <Compile Include="../Apex.Application.Tests/MarketData/FixtureDukascopyHistoricalClientTests.cs" Link="MarketData/FixtureDukascopyHistoricalClientTests.cs" />
+    <Compile Include="../Apex.Application.Tests/NullFixSessionManagerTests.cs" Link="NullFixSessionManagerTests.cs" />
+    <Compile Include="../Apex.Application.Tests/NullTradingGatewayTests.cs" Link="NullTradingGatewayTests.cs" />
+    <Compile Include="../Apex.Application.Tests/FixAdapterContractsTests.cs" Link="FixAdapterContractsTests.cs" />
+    <Compile Include="../Apex.Application.Tests/QuickFixTradeSessionHostTests.cs" Link="QuickFixTradeSessionHostTests.cs" />
+    <Compile Include="../Apex.Application.Tests/MarketData/DukascopyHistoricalHttpClientTests.cs" Link="MarketData/DukascopyHistoricalHttpClientTests.cs" />
+    <Compile Include="../Apex.Application.Tests/MarketData/DukascopyDataAdapterTests.cs" Link="MarketData/DukascopyDataAdapterTests.cs" />
+    <Compile Include="../Apex.Application.Tests/MarketData/TiingoDataAdapterTests.cs" Link="MarketData/TiingoDataAdapterTests.cs" />
+    <Compile Include="../Apex.Application.Tests/MarketData/DatasetAssemblyServiceTests.cs" Link="MarketData/DatasetAssemblyServiceTests.cs" />
+    <Compile Include="../Apex.Application.Tests/AI/ConfidenceScorerFactoryTests.cs" Link="AI/ConfidenceScorerFactoryTests.cs" />
+    <Compile Include="../Apex.Application.Tests/AI/MlNetConfidenceScorerOptionsValidatorTests.cs" Link="AI/MlNetConfidenceScorerOptionsValidatorTests.cs" />
+    <Compile Include="../Apex.Application.Tests/Backtesting/HistoricalBinaryProviderTests.cs" Link="Backtesting/HistoricalBinaryProviderTests.cs" />
+    <Compile Include="../Apex.Application.Tests/RiskStateJsonContractTests.cs" Link="RiskStateJsonContractTests.cs" />
+  </ItemGroup>
+
+</Project>

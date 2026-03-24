@@ -1,0 +1,34 @@
+<MudThemeProvider Theme="_apexTheme" IsDarkMode="true" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+<Router AppAssembly="@typeof(App).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="@routeData" DefaultLayout="@typeof(Shared.MainLayout)" />
+    </Found>
+    <NotFound>
+        <LayoutView Layout="@typeof(Shared.MainLayout)">
+            <p>Page not found.</p>
+        </LayoutView>
+    </NotFound>
+</Router>
+
+@code {
+    private readonly MudTheme _apexTheme = new()
+    {
+        PaletteDark = new PaletteDark
+        {
+            Primary = "#3B82F6",
+            Secondary = "#8B5CF6",
+            Success = "#22C55E",
+            Error = "#EF4444",
+            Warning = "#F59E0B",
+            Background = "#0F172A",
+            Surface = "#1E293B",
+            AppbarBackground = "#020617",
+            DrawerBackground = "#0F172A",
+            TextPrimary = "#F1F5F9",
+            TextSecondary = "#94A3B8"
+        }
+    };
+}

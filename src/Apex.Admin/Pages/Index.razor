@@ -1,0 +1,267 @@
+@page "/"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.Extensions.Logging
+@using Microsoft.AspNetCore.SignalR.Client
+@using Microsoft.JSInterop
+@using Apex.Admin.Security
+@inject IJSRuntime JsRuntime
+@inject IHubAccessTokenService HubAccessTokenService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject ILogger<Index> Logger
+@inject HubUriResolver HubUriResolver
+@implements IAsyncDisposable
+
+<div data-testid="dashboard-heading">
+    <MudText Typo="Typo.h5" HtmlTag="h5">Integration & Admin Cockpit</MudText>
+</div>
+
+<MudGrid Class="mt-4">
+    <MudItem xs="12" sm="6" md="4">
+        <MudCard>
+            <MudCardContent>
+                <div data-testid="metric-live-price">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Live Price:</MudText>
+                    <MudText Typo="Typo.body1">@_livePriceLabel</MudText>
+                </div>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" sm="6" md="4">
+        <MudCard>
+            <MudCardContent>
+                <div data-testid="metric-pnl">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">PnL:</MudText>
+                    <MudText Typo="Typo.body1" Color="@(_pnlLabel.StartsWith("-") ? Color.Error : Color.Success)">@_pnlLabel</MudText>
+                </div>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" sm="6" md="4">
+        <MudCard>
+            <MudCardContent>
+                <div data-testid="metric-latency">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Latency</MudText>
+                    <MudText Typo="Typo.body1">@_latencyLabel</MudText>
+                </div>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" sm="6" md="4">
+        <MudCard>
+            <MudCardContent>
+                <div data-testid="metric-kill-switch">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Kill Switch:</MudText>
+                    <MudText Typo="Typo.body1">@_killSwitchLabel</MudText>
+                </div>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" sm="6" md="4">
+        <MudCard>
+            <MudCardContent>
+                <div data-testid="metric-balance">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Balance:</MudText>
+                    <MudText Typo="Typo.body1">@_balanceLabel</MudText>
+                </div>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" sm="6" md="4">
+        <MudCard>
+            <MudCardContent>
+                <div data-testid="metric-equity">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Equity:</MudText>
+                    <MudText Typo="Typo.body1">@_equityLabel</MudText>
+                </div>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" sm="6" md="4">
+        <MudCard>
+            <MudCardContent>
+                <div data-testid="metric-free-margin">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">Free Margin:</MudText>
+                    <MudText Typo="Typo.body1">@_freeMarginLabel</MudText>
+                </div>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+@if (!string.IsNullOrEmpty(_chartErrorLabel))
+{
+    <MudAlert Severity="Severity.Warning" Class="mt-4" data-testid="chart-error">
+        <strong>Chart:</strong> @_chartErrorLabel
+    </MudAlert>
+}
+
+<MudPaper Class="mt-4 pa-4" Elevation="2" Style="width: 900px; height: 320px;" data-testid="candles-chart-container">
+    <canvas id="candles-chart" width="900" height="300"></canvas>
+</MudPaper>
+
+<div class="mt-4" data-testid="btn-kill-switch">
+    <MudButton Variant="Variant.Filled"
+               Color="Color.Error"
+               OnClick="TriggerKillSwitchAsync">
+        Cancel All &amp; Shutdown
+    </MudButton>
+</div>
+
+@code {
+    private HubConnection? _hubConnection;
+    private IJSObjectReference? _module;
+    private IReadOnlyList<CandleDto> _latestCandles = [];
+    private string _livePriceLabel = "Waiting for ticks...";
+    private string _pnlLabel = "0.00";
+    private string _latencyLabel = "0ms";
+    private string _killSwitchLabel = "Armed";
+    private string _balanceLabel = "10000.00";
+    private string _equityLabel = "10000.00";
+    private string _freeMarginLabel = "10000.00";
+    private string _chartErrorLabel = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+
+        var hubUri = HubUriResolver.Resolve("/hubs/live-price");
+
+        _hubConnection = new HubConnectionBuilder()
+            .WithUrl(hubUri, options =>
+            {
+                options.AccessTokenProvider = () => Task.FromResult<string?>(
+                    HubAccessTokenService.IssueToken(TimeSpan.FromMinutes(5)));
+            })
+            .WithAutomaticReconnect()
+            .Build();
+
+        _hubConnection.On<LivePriceDto>("LivePriceUpdated", payload =>
+        {
+            _livePriceLabel = $"{payload.Symbol} | Bid: {payload.Bid} | Ask: {payload.Ask} | {payload.TimestampUtc:O}";
+            _ = InvokeAsync(StateHasChanged);
+        });
+        _hubConnection.On<TradeTelemetryDto>("TradeTelemetryUpdated", payload =>
+        {
+            _pnlLabel = payload.Pnl.ToString("F2");
+            _latencyLabel = $"{(payload.DisplayedAtUtc - payload.TradeEventUtc).TotalMilliseconds:F0}ms";
+            _latestCandles = payload.Candles;
+            if (payload.Balance is not null)
+            {
+                _balanceLabel = payload.Balance.Balance.ToString("F2");
+                _equityLabel = payload.Balance.Equity.ToString("F2");
+                _freeMarginLabel = payload.Balance.FreeMargin.ToString("F2");
+            }
+            _ = InvokeAsync(async () =>
+            {
+                await RenderCandlesAsync();
+                StateHasChanged();
+            });
+        });
+        _hubConnection.On<KillSwitchDto>("KillSwitchActivated", payload =>
+        {
+            _killSwitchLabel = $"Activated ({payload.Reason})";
+            _ = InvokeAsync(StateHasChanged);
+        });
+
+        try
+        {
+            await _hubConnection.StartAsync();
+            var snapshot = await _hubConnection.InvokeAsync<TradeTelemetryDto>("GetTelemetrySnapshot");
+            _latestCandles = snapshot.Candles;
+            if (snapshot.Balance is not null)
+            {
+                _balanceLabel = snapshot.Balance.Balance.ToString("F2");
+                _equityLabel = snapshot.Balance.Equity.ToString("F2");
+                _freeMarginLabel = snapshot.Balance.FreeMargin.ToString("F2");
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Live stream unavailable: hub start or telemetry snapshot failed.");
+            _livePriceLabel = "Live stream unavailable. Admin authentication failed.";
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            _module = await JsRuntime.InvokeAsync<IJSObjectReference>("import", "/js/charting-lib.js");
+            await RenderCandlesAsync();
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Chart module import failed.");
+            _chartErrorLabel = "Chart unavailable. Script failed to load.";
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_hubConnection is not null)
+        {
+            await _hubConnection.DisposeAsync();
+        }
+        if (_module is not null)
+        {
+            await _module.DisposeAsync();
+        }
+    }
+
+    private async Task TriggerKillSwitchAsync()
+    {
+        if (_hubConnection is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _hubConnection.InvokeAsync("TriggerKillSwitch");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Kill switch invoke failed.");
+            _killSwitchLabel = "Invoke failed.";
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task RenderCandlesAsync()
+    {
+        if (_module is null || _latestCandles.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await _module.InvokeVoidAsync("renderCandles", "candles-chart", _latestCandles);
+            _chartErrorLabel = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Chart render failed.");
+            _chartErrorLabel = "Chart render failed.";
+        }
+    }
+
+    private sealed record LivePriceDto(string Symbol, decimal Bid, decimal Ask, DateTime TimestampUtc);
+    private sealed record CandleDto(DateTime TimestampUtc, decimal Open, decimal High, decimal Low, decimal Close, bool AiTriggered, bool TechnicalTriggered);
+    private sealed record TradeTelemetryDto(
+        decimal Pnl,
+        DateTime TradeEventUtc,
+        DateTime DisplayedAtUtc,
+        IReadOnlyList<CandleDto> Candles,
+        BalanceDto? Balance);
+    private sealed record BalanceDto(decimal Balance, decimal Equity, decimal FreeMargin);
+    private sealed record KillSwitchDto(string ScopeKey, string Reason, DateTime RequestedAtUtc);
+}

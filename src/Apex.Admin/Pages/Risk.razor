@@ -1,0 +1,311 @@
+@page "/risk"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using Apex.Application.Risk
+@using Apex.Domain.Risk
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.Extensions.Logging
+@using Microsoft.AspNetCore.SignalR.Client
+@using Apex.Admin.Security
+@using Apex.Admin.Hubs
+@inject IHubAccessTokenService HubAccessTokenService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject ILogger<Risk> Logger
+@inject HubUriResolver HubUriResolver
+@inject IDialogService DialogService
+@implements IAsyncDisposable
+
+<div data-testid="risk-page-heading">
+    <MudText Typo="Typo.h5" HtmlTag="h5">Sentinel Risk Dashboard</MudText>
+</div>
+
+<MudGrid Class="mt-4">
+    <MudItem xs="12" md="4">
+        <MudCard data-testid="risk-state-card">
+            <MudCardHeader title="Risk State Overview" />
+            <MudCardContent>
+                @{
+                    var loadState = RiskPageLoadStateResolver.Resolve(_initialLoadCompleted, _loadFailed, _stateSnapshot);
+                }
+                @if (loadState == RiskPageLoadState.Loading)
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">Loading...</MudText>
+                }
+                else if (loadState == RiskPageLoadState.Failed)
+                {
+                    <MudAlert Severity="Severity.Error">Failed to load risk state.</MudAlert>
+                }
+                else if (loadState == RiskPageLoadState.Snapshot)
+                {
+                    var s = _stateSnapshot!.Value;
+                    <MudStack Spacing="2">
+                        <div>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">State:</MudText>
+                            <MudChip T="string"
+                                     Color="@(s.SystemState == RiskSystemState.Active ? Color.Success : s.SystemState == RiskSystemState.Locked ? Color.Error : Color.Warning)"
+                                     Size="Size.Small"
+                                     data-testid="risk-state-badge">
+                                @s.SystemState.ToString()
+                            </MudChip>
+                        </div>
+                        <div>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Scope:</MudText>
+                            <MudText Typo="Typo.body2">@s.ScopeKey</MudText>
+                        </div>
+                        <div>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Version:</MudText>
+                            <MudText Typo="Typo.body2">@s.Version</MudText>
+                        </div>
+                        <div>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">Updated:</MudText>
+                            <MudText Typo="Typo.body2">@s.UpdatedAtUtc.ToString("O")</MudText>
+                        </div>
+                        @if (s.LockReason.HasValue)
+                        {
+                            <div>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">Lock Reason:</MudText>
+                                <MudText Typo="Typo.body2">@s.LockReason.Value.ToString()</MudText>
+                            </div>
+                        }
+                    </MudStack>
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">No risk state (default Active)</MudText>
+                }
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+
+    <MudItem xs="12" md="8">
+        <MudCard data-testid="risk-gauges-card">
+            <MudCardHeader title="3-5-7 Rule Utilization" />
+            <MudCardContent>
+                <MudStack Spacing="3">
+                    <div data-testid="gauge-single-trade">
+                        <MudText Typo="Typo.caption">Single-trade limit (3%)</MudText>
+                        <MudProgressLinear Value="@GetSingleTradeUtilizationPercent()"
+                                          Color="@GetGaugeColor(GetSingleTradeUtilizationPercent())"
+                                          Size="Size.Medium"
+                                          Indeterminate="false" />
+                        <MudText Typo="Typo.body2" Color="Color.Secondary">@GetSingleTradeRiskPercent().ToString("F2")% / 3.00%</MudText>
+                    </div>
+                    <div data-testid="gauge-daily">
+                        <MudText Typo="Typo.caption">Daily drawdown (5% limit)</MudText>
+                        <MudProgressLinear Value="@GetDailyUtilizationPercent()"
+                                          Color="@GetGaugeColor(GetDailyUtilizationPercent())"
+                                          Size="Size.Medium" />
+                        <MudText Typo="Typo.body2">@GetDailyUtilizationPercent().ToString("F1")% of limit</MudText>
+                    </div>
+                    <div data-testid="gauge-monthly">
+                        <MudText Typo="Typo.caption">Monthly drawdown (7% limit)</MudText>
+                        <MudProgressLinear Value="@GetMonthlyUtilizationPercent()"
+                                          Color="@GetGaugeColor(GetMonthlyUtilizationPercent())"
+                                          Size="Size.Medium" />
+                        <MudText Typo="Typo.body2">@GetMonthlyUtilizationPercent().ToString("F1")% of limit</MudText>
+                    </div>
+                </MudStack>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+<MudGrid Class="mt-4">
+    <MudItem xs="12" md="6">
+        <MudCard data-testid="risk-recovery-card">
+            <MudCardHeader title="Recovery Status" />
+            <MudCardContent>
+                <MudStack Spacing="2">
+                    <div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Status:</MudText>
+                        <MudChip T="string" Size="Size.Small" Color="@(_recoveryResult?.IsTradingLocked == true ? Color.Error : Color.Success)" data-testid="recovery-status">
+                            @(_recoveryResult?.StartupRecoveryStatus ?? "NotNeeded")
+                        </MudChip>
+                    </div>
+                    <div>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Trading Locked:</MudText>
+                        <MudChip T="string" Size="Size.Small" Color="@(_recoveryResult?.IsTradingLocked == true ? Color.Error : Color.Success)">
+                            @(_recoveryResult?.IsTradingLocked == true ? "Yes" : "No")
+                        </MudChip>
+                    </div>
+                    <div class="mt-2">
+                        <MudButton Variant="Variant.Filled"
+                                  Color="Color.Primary"
+                                  OnClick="TriggerRecoveryAsync"
+                                  data-testid="btn-recover">
+                            Recover
+                        </MudButton>
+                    </div>
+                </MudStack>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+    <MudItem xs="12" md="6">
+        <MudCard data-testid="risk-force-lock-card">
+            <MudCardHeader title="Emergency Lock" />
+            <MudCardContent>
+                <MudButton Variant="Variant.Filled"
+                          Color="Color.Error"
+                          OnClick="OpenForceLockDialogAsync"
+                          data-testid="btn-force-lock">
+                    Force Lock System
+                </MudButton>
+            </MudCardContent>
+        </MudCard>
+    </MudItem>
+</MudGrid>
+
+<MudCard Class="mt-4" data-testid="risk-transition-history-card">
+    <MudCardHeader title="Transition History (last 50)" />
+    <MudCardContent>
+        <MudDataGrid T="RiskStateTransitionEvent"
+                    Items="@_transitionHistory"
+                    SortMode="SortMode.Multiple"
+                    Dense="true"
+                    Hover="true"
+                    Striped="true"
+                    Bordered="true">
+            <Columns>
+                <PropertyColumn Property="x => x.CreatedAtUtc" Title="Timestamp" Sortable="true" Format="O" />
+                <PropertyColumn Property="x => x.FromState" Title="From" Sortable="true" />
+                <PropertyColumn Property="x => x.ToState" Title="To" Sortable="true" />
+                <PropertyColumn Property="x => x.ReasonCode" Title="Reason" Sortable="true" />
+                <PropertyColumn Property="x => x.InputHash" Title="Hash" Sortable="true">
+                    <CellTemplate>
+                        <MudText Typo="Typo.body2">@(context.Item.InputHash.Length > 8 ? context.Item.InputHash[..8] + "…" : context.Item.InputHash)</MudText>
+                    </CellTemplate>
+                </PropertyColumn>
+            </Columns>
+        </MudDataGrid>
+    </MudCardContent>
+</MudCard>
+
+@code {
+    private HubConnection? _hubConnection;
+    private RiskStateSnapshot? _stateSnapshot;
+    private List<RiskStateTransitionEvent> _transitionHistory = [];
+    private RecoveryResultDto? _recoveryResult;
+    private decimal _singleTradeRiskPercent;
+    private bool _loadFailed;
+    private bool _initialLoadCompleted;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+
+        var hubUri = HubUriResolver.Resolve("/hubs/live-price");
+
+        _hubConnection = new HubConnectionBuilder()
+            .WithUrl(hubUri, options =>
+            {
+                options.AccessTokenProvider = () => Task.FromResult<string?>(
+                    HubAccessTokenService.IssueToken(TimeSpan.FromMinutes(5)));
+            })
+            .WithAutomaticReconnect()
+            .Build();
+
+        _hubConnection.On<RiskDashboardStateDto>("RiskDashboardStateChanged", dashboardState =>
+        {
+            _stateSnapshot = dashboardState.Snapshot;
+            _singleTradeRiskPercent = dashboardState.SingleTradeRiskPercent;
+            _ = InvokeAsync(StateHasChanged);
+        });
+
+        try
+        {
+            await _hubConnection.StartAsync();
+
+            var dashboardState = await _hubConnection.InvokeAsync<RiskDashboardStateDto?>("GetRiskDashboardState", (string?)null);
+            var state = dashboardState?.Snapshot;
+            _stateSnapshot = state;
+            _singleTradeRiskPercent = dashboardState?.SingleTradeRiskPercent ?? 0m;
+            _recoveryResult = new RecoveryResultDto(
+                "NotNeeded",
+                state?.SystemState ?? RiskSystemState.Active,
+                state?.SystemState == RiskSystemState.Locked,
+                state?.ScopeKey ?? "acct:demo");
+
+            var history = await _hubConnection.InvokeAsync<IReadOnlyList<RiskStateTransitionEvent>>("GetRiskTransitionHistory", (string?)null, 50);
+            _transitionHistory = history?.OrderByDescending(x => x.CreatedAtUtc).ToList() ?? [];
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Risk dashboard: failed to load state or history.");
+            _loadFailed = true;
+        }
+        finally
+        {
+            _initialLoadCompleted = true;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_hubConnection is not null)
+        {
+            await _hubConnection.DisposeAsync();
+        }
+    }
+
+    private double GetDailyUtilizationPercent() =>
+        _stateSnapshot.HasValue ? RiskGaugeHelper.GetDailyUtilizationPercent(_stateSnapshot.Value) : 0;
+
+    private double GetMonthlyUtilizationPercent() =>
+        _stateSnapshot.HasValue ? RiskGaugeHelper.GetMonthlyUtilizationPercent(_stateSnapshot.Value) : 0;
+
+    private double GetSingleTradeRiskPercent() =>
+        (double)_singleTradeRiskPercent;
+
+    private double GetSingleTradeUtilizationPercent() =>
+        RiskGaugeHelper.GetSingleTradeUtilizationPercentFromRiskPercent(_singleTradeRiskPercent);
+
+    private static Color GetGaugeColor(double utilizationPercent) =>
+        RiskGaugeHelper.GetGaugeSeverity(utilizationPercent) switch
+        {
+            "Success" => Color.Success,
+            "Warning" => Color.Warning,
+            _ => Color.Error
+        };
+
+    private async Task TriggerRecoveryAsync()
+    {
+        if (_hubConnection is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await _hubConnection.InvokeAsync<RecoveryResultDto>("TriggerRecovery", (string?)null);
+            _recoveryResult = result;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Recovery invoke failed.");
+            _recoveryResult = null;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async Task OpenForceLockDialogAsync()
+    {
+        var parameters = new DialogParameters
+        {
+            ["Message"] = "This will lock the system immediately. Continue?"
+        };
+        var options = new DialogOptions { CloseOnEscapeKey = true };
+        var dialog = await DialogService.ShowAsync<ForceLockConfirmDialog>("Confirm Force Lock", parameters, options);
+        var result = await dialog.Result;
+        if (result is { Canceled: false } && _hubConnection is not null)
+        {
+            try
+            {
+                await _hubConnection.InvokeAsync("TriggerKillSwitch");
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Force lock invoke failed.");
+            }
+        }
+    }
+}

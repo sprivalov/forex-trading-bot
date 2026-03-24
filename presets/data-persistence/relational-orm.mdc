@@ -1,0 +1,35 @@
+---
+description: Relational ORM rules for safe persistence and migrations
+alwaysApply: false
+---
+
+# Relational ORM (EF Core, Prisma, SQLAlchemy)
+
+## Core Rule
+- Use ORM-first persistence patterns (Active Record or Data Mapper) consistently per service.
+- Enforce schema changes through migrations only.
+
+## Modeling and Access
+- Define explicit entities/models with typed fields and constraints.
+- Keep domain logic outside persistence entities unless Active Record is intentionally adopted.
+- Prefer repository/query abstractions for complex reads and transactional boundaries.
+
+## Migration Policy
+- Every schema change must include a forward migration.
+- Use reversible migrations where supported and practical.
+- Review migrations for index coverage, nullability, and data backfill safety.
+
+## Security Rules
+- Prohibit raw SQL by default to reduce SQL injection risk.
+- If raw SQL is unavoidable, require parameterized queries and security review.
+- Never interpolate untrusted input into query strings.
+
+## Transaction and Consistency
+- Wrap multi-entity writes in explicit transactions.
+- Define optimistic/pessimistic locking strategy where concurrent updates are possible.
+- Enforce idempotency for retried write operations.
+
+## Prohibited Patterns
+- No schema drift without migration files.
+- No direct SQL string concatenation.
+- No bypass of ORM validation for user-provided data.

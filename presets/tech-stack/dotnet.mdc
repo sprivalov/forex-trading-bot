@@ -1,0 +1,27 @@
+---
+description: .NET backend rules with SOLID KISS and TDD
+alwaysApply: false
+---
+
+# .NET Tech Stack
+
+## Methodology Baseline
+- Apply SOLID across application services, domain models, and infrastructure adapters.
+- Keep code KISS with explicit boundaries and low cyclomatic complexity.
+- Use TDD for domain rules, handlers, and persistence behavior.
+
+## Architecture Rules
+- Prefer Clean/Hexagonal layering with dependency inversion.
+- Use interfaces for external dependencies and test seams.
+- Keep controllers thin and move business rules to application/domain layers.
+- Maintain a `.sln` file at the repo root. Update it when adding or removing projects.
+- Organize test projects per architectural layer (Domain, Application, Infrastructure, Host/Admin). Each test project references only its layer's source project(s).
+- Use `IServiceCollection` extension methods for DI registration. No `Program.cs` should exceed 150 lines.
+
+## Quality Rules
+- Use async I/O boundaries consistently and propagate cancellation tokens.
+- Centralize cross-cutting concerns (logging, validation, resilience) through middleware/pipelines.
+- Require automated tests for bug fixes and new behavior.
+- Use `StackExchange.Redis` (or equivalent production-grade client library) for Redis access. Do not implement raw RESP protocol over TCP in application code.
+- Register OpenTelemetry `ActivitySource` and `Meter` in every composition root. Expose `/health` via `MapHealthChecks` in web hosts.
+- Source all tunable numeric constants from `IOptions<T>` configuration.

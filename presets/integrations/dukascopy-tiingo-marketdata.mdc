@@ -1,0 +1,40 @@
+---
+description: "Rules for ingesting historical trading data using Dukascopy as primary and Tiingo as secondary/verification."
+globs: "*"
+---
+
+# Dukascopy + Tiingo Historical Data Integration Preset
+
+You are functioning as a Quantitative Data Architect. When building the historical market data ingestion pipeline, you MUST strictly adhere to the following constraints to ensure absolute data integrity for AI training and backtesting.
+
+## 1. Anti-Corruption Layer (ACL) & Unified Domain Model
+- **Unified Market Data Model:** The Core Domain must use a canonical `DomainOhlcv` (Open, High, Low, Close, Volume) and `DomainTick` (Bid, Ask, Timestamp) entity. The Domain MUST NOT know about Dukascopy `.bi5` structures or Tiingo JSON response formats.
+- **Adapters:** You must implement two distinct adapters: `DukascopyDataAdapter` and `TiingoDataAdapter`. Both must implement a common interface (e.g., `IMarketDataProvider`).
+
+## 2. Data Sourcing Strategy (Primary vs. Secondary)
+- **Dukascopy (Primary):** Used for highly granular tick-level and minute-level data (Bid/Ask).
+  - *Format Warning:* Dukascopy data is often distributed in compressed `.bi5` binary files. Do NOT attempt to write a binary parser from scratch unless explicitly instructed. Utilize proven ecosystem libraries (e.g., `struct` unpacking in Python, or C# BinaryReader with established byte mapping) to parse LZMA-compressed `.bi5` files.
+- **Tiingo (Secondary/Verification):** Used for Out-of-Sample (OOS) verification and End-of-Day (EOD) adjusted closes (accounting for stock splits and dividends).
+- **The Verification Engine:** You must implement a `MarketDataValidator` domain service. 
+  - *Rule:* Compare Dukascopy daily aggregations against Tiingo's daily data.
+  - *Discrepancy Threshold:* If `Abs(Dukascopy.Close - Tiingo.Close) > threshold_percentage`, the system MUST emit a `DataAnomalyEvent` and log it.
+  - *Adjustments:* For long-term AI training on equities, Tiingo's `adjClose`, `adjHigh`, etc., MUST take precedence to prevent false signals from stock splits.
+
+## 3. Precision and Time Nuances
+- **Decimal Enforcement:** All price and volume fields MUST be represented as strict `Decimal` types. Floating-point types (`float`, `double`) are strictly prohibited to prevent cumulative rounding errors during backtesting.
+- **Strict UTC:** All timestamps MUST be stored and processed in UTC. Ensure Tiingo's timezone-aware strings and Dukascopy's UNIX timestamps are strictly normalized to UTC before hitting the Domain Layer.
+
+## 4. High-Volume Storage & Idempotency
+- **Batch Processing:** Historical data spans millions of rows. You MUST implement bulk insert/upsert operations in the Infrastructure Repository. Do not execute SQL inserts row-by-row.
+- **Idempotent Ingestion:** The ingestion pipeline must be idempotent. If the pipeline crashes and restarts, it must safely overwrite or ignore existing time-series records without causing duplicate ticks (e.g., use `ON CONFLICT DO UPDATE` or `MERGE` statements).
+- **No Direct DB Queries:** As always, Use Cases orchestrating the download and save process must rely on a `ITimeSeriesRepository` interface.
+
+## 5. Resilience & Rate Limiting
+- **Tiingo API Limits:** Wrap the Tiingo REST API calls in a Rate Limiter and Circuit Breaker pattern. Respect HTTP 429 Retry-After headers.
+- **Dukascopy Retry Logic:** Dukascopy file downloads can occasionally drop or return corrupted LZMA files. Implement checksum validation and automatic retry logic with exponential backoff for failed chunk downloads.
+
+## Anti-Patterns to Reject
+- ❌ Storing prices as `Float` or `Double`, corrupting the AI's PnL calculations.
+- ❌ Saving raw Tiingo JSON or Dukascopy byte arrays directly into the primary database without passing through the ACL.
+- ❌ Silently overwriting Dukascopy data with Tiingo data without logging the discrepancy or emitting an event.
+- ❌ Loading a 10-year tick dataset entirely into RAM, causing `OutOfMemory` exceptions. You MUST stream or batch the data.

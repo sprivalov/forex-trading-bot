@@ -1,0 +1,355 @@
+@page "/strategy"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using Apex.Admin.Services
+@using Apex.Admin.Security
+@using Apex.Admin.Testing
+@using Apex.Domain.Strategies
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.SignalR.Client
+@using Microsoft.Extensions.Logging
+@inject IHubAccessTokenService HubAccessTokenService
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject HubUriResolver HubUriResolver
+@inject ILogger<Strategy> Logger
+@implements IAsyncDisposable
+
+<div data-testid="strategy-page-heading">
+    <MudText Typo="Typo.h5" HtmlTag="h5">Strategy Intelligence</MudText>
+</div>
+
+<MudGrid Class="mt-4">
+    @foreach (var card in _moduleCards)
+    {
+        <MudItem xs="12" md="4">
+            <MudCard data-testid="@($"strategy-card-{card.Module.ToString().ToLowerInvariant()}")">
+                <MudCardHeader title="@($"{card.Module} (P{card.Priority})")" />
+                <MudCardContent>
+                    <MudText Typo="Typo.h6">@FormatDirection(card.Direction)</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Secondary">Source: @card.SourceLabel</MudText>
+                </MudCardContent>
+            </MudCard>
+        </MudItem>
+    }
+</MudGrid>
+
+<MudCard Class="mt-4" data-testid="strategy-resolution-card">
+    <MudCardHeader title="Priority Chain Resolution" />
+    <MudCardContent>
+        <MudText Typo="Typo.h6" data-testid="strategy-resolved-direction">
+            Resolved: @FormatDirection(_resolvedDirection) @if (!string.IsNullOrWhiteSpace(_resolvedSourceLabel))
+            {
+                <span>(@_resolvedSourceLabel)</span>
+            }
+        </MudText>
+        @if (_finalStatus == "neutral")
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary" data-testid="strategy-neutral-explanation">
+                All modules returned Neutral.
+            </MudText>
+        }
+    </MudCardContent>
+</MudCard>
+
+<MudCard Class="mt-4" data-testid="strategy-confidence-card">
+    <MudCardHeader title="AI Confidence" />
+    <MudCardContent>
+        <MudStack Spacing="2">
+            <MudText Typo="Typo.body2" data-testid="strategy-scorer-mode">Mode: @_scorerMode</MudText>
+            <div style="position: relative;">
+                <MudProgressLinear Value="@(_probability * 100f)" Color="@(_passedConfidence ? Color.Success : Color.Error)" Size="Size.Medium" />
+                <div style="@GetThresholdLineStyle()"></div>
+            </div>
+            <MudText Typo="Typo.body2" data-testid="strategy-confidence-score">
+                @StrategyConfidenceTextFormatter.Format(_probability, _threshold)
+            </MudText>
+            <MudChip T="string"
+                     Size="Size.Small"
+                     Color="@(_passedConfidence ? Color.Success : Color.Error)"
+                     data-testid="strategy-confidence-status">
+                @(_passedConfidence ? "Passed confidence gate" : "Killed by confidence")
+            </MudChip>
+        </MudStack>
+    </MudCardContent>
+</MudCard>
+
+<MudCard Class="mt-4" data-testid="strategy-pipeline-card">
+    <MudCardHeader title="Decision Pipeline" />
+    <MudCardContent>
+        <MudStack Row="true" Spacing="1">
+            <MudChip T="string" Color="@GetStageColor(_resolvedDirection != SignalDirection.Neutral)">Signal @PassFail(_resolvedDirection != SignalDirection.Neutral)</MudChip>
+            <MudText Typo="Typo.body2">-></MudText>
+            <MudChip T="string" Color="@GetStageColor(_passedConfidence)">Confidence @PassFail(_passedConfidence)</MudChip>
+            <MudText Typo="Typo.body2">-></MudText>
+            <MudChip T="string" Color="@GetStageColor(_passedRisk)">Risk @PassFail(_passedRisk)</MudChip>
+            <MudText Typo="Typo.body2">-></MudText>
+            <MudChip T="string" Color="@GetFinalStatusColor(_finalStatus)" data-testid="strategy-final-status">
+                @_finalStatus.ToUpperInvariant()
+            </MudChip>
+        </MudStack>
+    </MudCardContent>
+</MudCard>
+
+<MudCard Class="mt-4" data-testid="strategy-form-card">
+    <MudCardHeader title="Manual Evaluation" />
+    <MudCardContent>
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <MudAlert Severity="Severity.Error" data-testid="strategy-form-error">@_error</MudAlert>
+        }
+        <MudForm @ref="_form">
+            <MudGrid>
+                <MudItem xs="12" md="2"><MudNumericField T="decimal" Label="Bid" @bind-Value="_model.Bid" Min="0" Required="true" Immediate="true" Validation="@(new Func<decimal, string?>(ValidateNonNegative))" data-testid="input-bid" /></MudItem>
+                <MudItem xs="12" md="2"><MudNumericField T="decimal" Label="Ask" @bind-Value="_model.Ask" Min="0" Required="true" Immediate="true" Validation="@(new Func<decimal, string?>(ValidateNonNegative))" data-testid="input-ask" /></MudItem>
+                <MudItem xs="12" md="2"><MudNumericField T="decimal" Label="EMA-20" @bind-Value="_model.Ema20" Min="0" Required="true" data-testid="input-ema20" /></MudItem>
+                <MudItem xs="12" md="2"><MudNumericField T="decimal" Label="EMA-50" @bind-Value="_model.Ema50" Min="0" Required="true" data-testid="input-ema50" /></MudItem>
+                <MudItem xs="12" md="2"><MudNumericField T="decimal" Label="EMA-200" @bind-Value="_model.Ema200" Min="0" Required="true" data-testid="input-ema200" /></MudItem>
+                <MudItem xs="12" md="2"><MudNumericField T="decimal" Label="Bollinger Upper" @bind-Value="_model.BollingerUpper" Min="0" Required="true" data-testid="input-bollinger-upper" /></MudItem>
+                <MudItem xs="12" md="2"><MudNumericField T="decimal" Label="Bollinger Lower" @bind-Value="_model.BollingerLower" Min="0" Required="true" data-testid="input-bollinger-lower" /></MudItem>
+                <MudItem xs="12" md="2"><MudNumericField T="decimal" Label="Support" @bind-Value="_model.Support" Min="0" Required="true" data-testid="input-support" /></MudItem>
+                <MudItem xs="12" md="2"><MudNumericField T="decimal" Label="Resistance" @bind-Value="_model.Resistance" Min="0" Required="true" data-testid="input-resistance" /></MudItem>
+                <MudItem xs="12" md="2"><MudNumericField T="decimal" Label="Fibonacci Level" @bind-Value="_model.FibonacciLevel" Min="0" Required="true" data-testid="input-fibonacci" /></MudItem>
+                <MudItem xs="12" md="2"><MudNumericField T="decimal" Label="Volatility" @bind-Value="_model.Volatility" Min="0" Required="true" data-testid="input-volatility" /></MudItem>
+                <MudItem xs="12" md="2">
+                    <MudSelect T="string" Label="Session" @bind-Value="_model.Session" Required="true" data-testid="input-session">
+                        @foreach (var session in Sessions)
+                        {
+                            <MudSelectItem T="string" Value="@session">@session</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" md="2"><MudNumericField T="decimal" Label="RSI" @bind-Value="_model.Rsi" Min="0" Max="100" Required="true" Immediate="true" Validation="@(new Func<decimal, string?>(ValidateRsi))" data-testid="input-rsi" /></MudItem>
+                <MudItem xs="12" md="2"><MudNumericField T="float" Label="Forced Probability" @bind-Value="_model.ForcedProbability" Min="0" Max="1" Required="true" Immediate="true" Validation="@(new Func<float, string?>(ValidateProbability))" data-testid="input-forced-probability" /></MudItem>
+                <MudItem xs="12" md="2">
+                    <MudSwitch T="bool" @bind-Value="_model.RiskLocked" Color="Color.Error" Label="Risk Locked" data-testid="input-risk-locked" />
+                </MudItem>
+                <MudItem xs="12" md="2">
+                    <MudSwitch T="bool" @bind-Value="_autoEvaluateEnabled" Color="Color.Primary" Label="Auto Evaluate (Live Ticks)" data-testid="toggle-auto-evaluate" />
+                </MudItem>
+            </MudGrid>
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       Class="mt-4"
+                       Disabled="@_isSubmitting"
+                       OnClick="EvaluateFromFormAsync"
+                       data-testid="btn-evaluate-strategy">
+                Evaluate Strategy
+            </MudButton>
+        </MudForm>
+    </MudCardContent>
+</MudCard>
+
+@code {
+    private static readonly string[] Sessions = ["London", "NY", "Tokyo", "Sydney"];
+    private const float DefaultThreshold = 0.65f;
+
+    private readonly SemaphoreSlim _evaluationLock = new(1, 1);
+    private MudForm? _form;
+    private HubConnection? _hubConnection;
+    private bool _isSubmitting;
+    private bool _autoEvaluateEnabled;
+    private string _error = string.Empty;
+    private float _threshold = DefaultThreshold;
+    private float _probability = 0.75f;
+    private bool _passedConfidence = true;
+    private bool _passedRisk = true;
+    private string _finalStatus = "neutral";
+    private SignalDirection _resolvedDirection = SignalDirection.Neutral;
+    private string _resolvedSourceLabel = string.Empty;
+    private string _scorerMode = "Mock";
+
+    private readonly StrategyFormModel _model = new();
+
+    private List<ModuleCardVm> _moduleCards =
+    [
+        new ModuleCardVm(StrategyModuleType.Trend, 1, SignalDirection.Neutral, "trend"),
+        new ModuleCardVm(StrategyModuleType.Swing, 2, SignalDirection.Neutral, "swing"),
+        new ModuleCardVm(StrategyModuleType.Scalper, 3, SignalDirection.Neutral, "scalper")
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var hubUri = HubUriResolver.Resolve("/hubs/live-price");
+        _hubConnection = new HubConnectionBuilder()
+            .WithUrl(hubUri, options =>
+            {
+                options.AccessTokenProvider = () => Task.FromResult<string?>(
+                    HubAccessTokenService.IssueToken(TimeSpan.FromMinutes(5)));
+            })
+            .WithAutomaticReconnect()
+            .Build();
+
+        _hubConnection.On<LivePriceDto>("LivePriceUpdated", payload =>
+        {
+            _model.Bid = payload.Bid;
+            _model.Ask = payload.Ask;
+            if (_autoEvaluateEnabled)
+            {
+                _ = InvokeAsync(() => EvaluateInternalAsync(validateForm: false));
+            }
+            else
+            {
+                _ = InvokeAsync(StateHasChanged);
+            }
+        });
+
+        try
+        {
+            await _hubConnection.StartAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Strategy page live auto-evaluation hub unavailable.");
+        }
+    }
+
+    private async Task EvaluateFromFormAsync()
+    {
+        await EvaluateInternalAsync(validateForm: true);
+    }
+
+    private async Task EvaluateInternalAsync(bool validateForm)
+    {
+        await _evaluationLock.WaitAsync();
+        try
+        {
+            _error = string.Empty;
+            if (validateForm)
+            {
+                if (_form is null)
+                {
+                    return;
+                }
+
+                await _form.ValidateAsync();
+                if (!_form.IsValid || _model.Rsi is < 0 or > 100 || _model.Bid < 0 || _model.Ask < 0)
+                {
+                    _error = "Validation failed. Prices must be non-negative and RSI must be between 0 and 100.";
+                    return;
+                }
+            }
+
+            _isSubmitting = true;
+            if (_hubConnection is null)
+            {
+                _error = "Strategy evaluation failed. Live hub is unavailable.";
+                return;
+            }
+
+            var request = BuildRequest();
+            var result = await _hubConnection.InvokeAsync<StrategyEvaluateResponse>("EvaluateStrategy", request);
+            ApplyResult(result);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Strategy evaluation failed.");
+            _error = "Strategy evaluation failed.";
+        }
+        finally
+        {
+            _isSubmitting = false;
+            _evaluationLock.Release();
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private StrategyEvaluateRequest BuildRequest()
+        => new(
+            _model.Bid,
+            _model.Ask,
+            _model.Ema20,
+            _model.Ema50,
+            _model.Ema200,
+            _model.BollingerUpper,
+            _model.BollingerLower,
+            _model.Support,
+            _model.Resistance,
+            _model.FibonacciLevel,
+            _model.Volatility,
+            _model.Session,
+            _model.Rsi,
+            _model.RiskLocked,
+            _model.ForcedProbability);
+
+    private void ApplyResult(StrategyEvaluateResponse result)
+    {
+        _resolvedDirection = result.ResolvedDirection;
+        _resolvedSourceLabel = result.Source?.ToString() ?? string.Empty;
+        _probability = result.Probability;
+        _passedConfidence = result.PassedConfidence;
+        _passedRisk = result.PassedRisk;
+        _finalStatus = result.FinalStatus;
+        _scorerMode = string.IsNullOrWhiteSpace(result.ScorerMode) ? _scorerMode : result.ScorerMode;
+        _moduleCards = result.ModuleSignals
+            .Select(x => new ModuleCardVm(x.Module, x.Priority, x.Direction, x.SourceLabel))
+            .OrderBy(x => x.Priority)
+            .ToList();
+    }
+
+    private static string FormatDirection(SignalDirection direction)
+        => direction switch
+        {
+            SignalDirection.Buy => "▲ Long",
+            SignalDirection.Sell => "▼ Short",
+            _ => "— Neutral"
+        };
+
+    private string GetThresholdLineStyle()
+    {
+        var left = Math.Clamp(_threshold * 100f, 0f, 100f);
+        return $"position:absolute;top:0;bottom:0;left:{left:F2}%;width:2px;background:#212121;opacity:0.4;";
+    }
+
+    private static string PassFail(bool pass) => pass ? "✓" : "✕";
+
+    private static Color GetStageColor(bool pass) => pass ? Color.Success : Color.Error;
+
+    private static Color GetFinalStatusColor(string status)
+        => status switch
+        {
+            "approved" => Color.Success,
+            "neutral" => Color.Warning,
+            _ => Color.Error
+        };
+
+    private static string? ValidateNonNegative(decimal value)
+        => value < 0m ? "Value must be non-negative." : null;
+
+    private static string? ValidateRsi(decimal value)
+        => value is < 0m or > 100m ? "RSI must be between 0 and 100." : null;
+
+    private static string? ValidateProbability(float value)
+        => value is < 0f or > 1f ? "Forced probability must be between 0 and 1." : null;
+
+    public async ValueTask DisposeAsync()
+    {
+        _evaluationLock.Dispose();
+        if (_hubConnection is not null)
+        {
+            await _hubConnection.DisposeAsync();
+        }
+    }
+
+    private sealed record LivePriceDto(string Symbol, decimal Bid, decimal Ask, DateTime TimestampUtc);
+
+    private sealed class StrategyFormModel
+    {
+        public decimal Bid { get; set; } = 1.1000m;
+        public decimal Ask { get; set; } = 1.1001m;
+        public decimal Ema20 { get; set; } = 1.2000m;
+        public decimal Ema50 { get; set; } = 1.1000m;
+        public decimal Ema200 { get; set; } = 1.0000m;
+        public decimal BollingerUpper { get; set; } = 1.1003m;
+        public decimal BollingerLower { get; set; } = 1.0997m;
+        public decimal Support { get; set; } = 1.0995m;
+        public decimal Resistance { get; set; } = 1.1005m;
+        public decimal FibonacciLevel { get; set; } = 0.61m;
+        public decimal Volatility { get; set; } = 0.002m;
+        public string Session { get; set; } = "London";
+        public decimal Rsi { get; set; } = 52m;
+        public bool RiskLocked { get; set; }
+        public float ForcedProbability { get; set; } = 0.90f;
+    }
+
+    private sealed record ModuleCardVm(StrategyModuleType Module, int Priority, SignalDirection Direction, string SourceLabel);
+}

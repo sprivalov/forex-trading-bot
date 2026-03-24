@@ -1,0 +1,42 @@
+---
+description: TDD-first unit testing workflow with strict boundary mocking
+alwaysApply: false
+---
+
+# TDD Unit Testing
+
+## Core Rule
+- Enforce Red-Green-Refactor for all business logic changes.
+- The agent must write failing unit tests before implementing business logic.
+
+## Required Test Frameworks
+- Use one project-appropriate unit framework:
+  - PyTest
+  - xUnit
+  - Jest
+- Reuse existing project framework conventions when present.
+
+## Red-Green-Refactor Enforcement
+1. **Red**: add or update tests that fail for the intended behavior.
+2. **Green**: implement the minimal production change required to pass.
+3. **Refactor**: improve design while preserving green tests.
+4. Repeat cycle for each behavior slice.
+
+## Boundary Isolation Rules
+- Mock external boundaries in unit tests:
+  - databases
+  - external APIs
+  - message brokers
+  - filesystem/network I/O
+- Unit tests must not rely on live infrastructure or remote dependencies.
+
+## Test Quality Rules
+- Test observable behavior, not private implementation details.
+- Cover happy path, edge cases, and failure paths.
+- Keep tests deterministic, isolated, and repeatable.
+- Use clear naming to express intent and business rule under test.
+
+## Prohibited Patterns
+- No writing business logic before a failing test exists.
+- No integration-level dependencies in unit test execution.
+- No broad mocks that hide core assertion value.

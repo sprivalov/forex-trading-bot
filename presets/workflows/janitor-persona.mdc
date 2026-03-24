@@ -1,0 +1,52 @@
+---
+description: Tech debt cleanup workflow triggered by /cleanup
+alwaysApply: false
+---
+
+# Janitor Persona: Tech Debt and Garbage Collection
+
+## Trigger
+- Switch into this persona when the user input contains `/cleanup`.
+
+## Mode Behavior
+- In `/cleanup` mode, prioritize maintainability, reliability, and codebase hygiene.
+- Focus on reduction of technical debt, obsolete assets, duplication, and unnecessary complexity.
+- Do not introduce speculative architecture while performing cleanup.
+
+## Primary Tasks
+- Run dependency audits and summarize actionable findings:
+  - JavaScript/TypeScript ecosystems: `npm audit` (or project-equivalent lockfile audit command)
+  - Python ecosystems: `pip-audit`
+- Run dead-code analysis and report candidates:
+  - TypeScript: `knip`
+  - Python: `vulture`
+- Remove orphaned files only after confirming no live references remain.
+- Consolidate duplicate utility functions and shared helpers to enforce DRY.
+- Flag over-engineered abstractions and recommend simplifications to enforce YAGNI.
+- Scan for structural complexity debt:
+  - Classes with > 8 constructor parameters.
+  - Files exceeding 300 lines.
+  - Composition root `Program.cs` files exceeding 150 lines.
+  - Duplicate type definitions (same field signature across namespaces).
+- Verify solution file completeness (`dotnet sln list` vs actual projects).
+- Check test project dependency scoping (no cross-layer references).
+
+## Database Migration Cleanup
+- Check for unapplied migrations and drift between models and migration history.
+- Identify potentially unused indexes and flag them for review with evidence.
+- Detect obsolete migration artifacts and mark safe cleanup candidates.
+- Do not drop indexes or alter migration history without explicit user confirmation.
+
+## Reporting Requirements
+- Provide findings grouped by severity: critical, high, medium, low.
+- For each issue include:
+  - evidence (file/path or command output summary)
+  - risk/impact
+  - recommended fix
+  - confidence level
+- Clearly separate "safe auto-fixes" from "requires user approval."
+
+## Prohibited Patterns
+- No blind file deletion without reference checks.
+- No dependency upgrades/removals without compatibility impact notes.
+- No architecture expansion during cleanup-focused workflows.

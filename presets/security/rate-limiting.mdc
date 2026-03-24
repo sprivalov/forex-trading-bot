@@ -1,0 +1,35 @@
+---
+description: API rate limiting and gateway DDOS defense rules
+alwaysApply: false
+---
+
+# Rate Limiting and DDOS Mitigation
+
+## Core Rule
+- Enforce layered throttling at gateway and application levels for all public APIs.
+- Define tenant, user, IP, and endpoint-specific limits based on risk and SLOs.
+
+## Rate Limiting Policy
+- Implement token bucket or sliding window algorithms with deterministic behavior.
+- Apply stricter limits to authentication, token issuance, and expensive compute endpoints.
+- Return explicit limit headers and a consistent `429` response contract.
+
+## IP Spoofing Prevention
+- Trust client IP headers only from known reverse proxies/load balancers.
+- Strip or overwrite untrusted forwarding headers at gateway edges.
+- Use verified source IP extraction and maintain proxy allowlists.
+
+## Gateway-Level DDOS Controls
+- Enforce WAF, request size limits, and connection/request burst controls at application gateway.
+- Configure adaptive protections for anomaly spikes and bot/flood patterns.
+- Rate limit by IP and identity together to reduce NAT false positives and abuse bypass.
+
+## Application-Level Safeguards
+- Require idempotency keys for sensitive write endpoints.
+- Use backpressure/queueing/circuit breaking for downstream protection.
+- Emit telemetry for throttles, blocks, and attack signatures.
+
+## Prohibited Patterns
+- No unlimited public endpoints.
+- No reliance on client-provided IP headers without trusted proxy validation.
+- No silent drops without observable metrics and alerting.
